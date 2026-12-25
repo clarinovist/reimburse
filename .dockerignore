@@ -1,0 +1,7 @@
+# Hanya kode dan daftar dependensi yang boleh masuk image.
+*
+!app
+!requirements.txt
+**/__pycache__
+**/*.pyc
+**/.DS_Store

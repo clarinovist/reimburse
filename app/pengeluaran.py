@@ -1,0 +1,95 @@
+"""Data pengeluaran (bukti bayar dan ongkir) serta surat jalan per pembelian."""
+
+import sqlite3
+from collections.abc import Sequence
+from typing import Literal
+
+from app.galat import GalatAplikasi, tidak_ditemukan
+from app.uang import PENGELUARAN
+from app.waktu import sekarang
+
+Jenis = Literal["bayar", "ongkir"]
+SEBUTAN = {"bayar": "Bukti bayar", "ongkir": "Ongkir"}
+_KOLOM = ("id", "nota_id", "jenis", "urutan", "cara", "nominal", "tanggal",
+          "penerima", "pembayaran_id", "tanggal_reimburse")
+
+
+def _ke_dict(r: sqlite3.Row) -> dict:
+    return {**{k: r[k] for k in _KOLOM},
+            "otomatis": bool(r["otomatis"]), "diperiksa": bool(r["diperiksa"]),
+            "layak": bool(r["layak"]), "ada_foto": r["foto"] is not None}
+
+
+def muat(kon: sqlite3.Connection, nota_ids: Sequence[int]) -> dict[int, list[dict]]:
+    """Pengeluaran tiap nota: bukti bayar menurut urutan, lalu ongkir."""
+    tanda = ",".join("?" * len(nota_ids))
+    hasil: dict[int, list[dict]] = {nomor: [] for nomor in nota_ids}
+    for r in kon.execute(
+            f"SELECT * FROM {PENGELUARAN} WHERE nota_id IN ({tanda}) "
+            "ORDER BY jenis, urutan", tuple(nota_ids)):
+        hasil[r["nota_id"]] = [*hasil[r["nota_id"]], _ke_dict(r)]
+    return hasil
+
+
+def muat_surat_jalan(kon: sqlite3.Connection,
+                     nota_ids: Sequence[int]) -> dict[int, dict]:
+    tanda = ",".join("?" * len(nota_ids))
+    return {r["nota_id"]: {"dibuat": r["dibuat"]} for r in kon.execute(
+        f"SELECT nota_id, dibuat FROM surat_jalan WHERE nota_id IN ({tanda})",
+        tuple(nota_ids))}
+
+
+def pastikan_nota(kon: sqlite3.Connection, nota_id: int) -> None:
+    if kon.execute("SELECT 1 FROM nota WHERE id = ?", (nota_id,)).fetchone() is None:
+        raise tidak_ditemukan("Pembelian")
+
+
+def cari_terbuka(kon: sqlite3.Connection, nomor: int) -> sqlite3.Row:
+    """Pengeluaran yang masih boleh diubah atau dihapus lewat permintaan pengguna."""
+    r = kon.execute("SELECT * FROM pengeluaran WHERE id = ?", (nomor,)).fetchone()
+    if r is None:
+        raise tidak_ditemukan("Pengeluaran")
+    if r["pembayaran_id"] is not None:
+        raise GalatAplikasi(
+            409, "Pengeluaran ini sudah direimburse. Batalkan dulu pasangannya.")
+    if r["otomatis"]:
+        raise GalatAplikasi(
+            409, "Ini dibuat otomatis dari nota. Ubah notanya, atau unggah bukti bayar.")
+    return r
+
+
+def selaraskan_otomatis(kon: sqlite3.Connection, nota_id: int) -> None:
+    """Nota diperiksa tanpa bukti bayar dianggap dibayar penuh: satu pengeluaran.
+
+    Yang sudah direimburse tidak pernah disentuh; pemanggil menolaknya lebih dulu.
+    """
+    nota = kon.execute(
+        "SELECT total, tanggal, diperiksa FROM nota WHERE id = ?", (nota_id,)).fetchone()
+    berbukti = kon.execute(
+        "SELECT 1 FROM pengeluaran WHERE nota_id = ? AND jenis = 'bayar' "
+        "AND otomatis = 0", (nota_id,)).fetchone()
+    if berbukti or not nota["diperiksa"]:
+        kon.execute(
+            "DELETE FROM pengeluaran WHERE nota_id = ? AND otomatis = 1 "
+            "AND pembayaran_id IS NULL", (nota_id,))
+        return
+    kon.execute(
+        "INSERT INTO pengeluaran (nota_id, jenis, urutan, cara, otomatis, nominal, "
+        "tanggal, diperiksa, dibuat) VALUES (?, 'bayar', 0, 'tunai', 1, ?, ?, 1, ?) "
+        "ON CONFLICT (nota_id, jenis, urutan) DO UPDATE "
+        "SET nominal = excluded.nominal, tanggal = excluded.tanggal "
+        "WHERE pembayaran_id IS NULL",
+        (nota_id, nota["total"], nota["tanggal"], sekarang()))
+
+
+def ada_yang_direimburse(kon: sqlite3.Connection, nota_id: int) -> bool:
+    return kon.execute(
+        "SELECT 1 FROM pengeluaran WHERE nota_id = ? AND pembayaran_id IS NOT NULL",
+        (nota_id,)).fetchone() is not None
+
+
+def daftar_foto(kon: sqlite3.Connection, nota_id: int) -> list[str]:
+    """Foto surat jalan dan semua pengeluaran satu nota."""
+    return [r[0] for r in kon.execute(
+        "SELECT foto FROM pengeluaran WHERE nota_id = ?1 AND foto IS NOT NULL "
+        "UNION ALL SELECT foto FROM surat_jalan WHERE nota_id = ?1", (nota_id,))]

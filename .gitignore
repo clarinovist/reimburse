@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+data/
+contoh/
+*.sqlite*
+.DS_Store
+data-cadangan/
+
+# Catatan internal: hanya lokal, jangan dikirim ke repo publik.
+PLAN.md
+docs/

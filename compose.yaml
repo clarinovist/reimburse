@@ -1,0 +1,40 @@
+services:
+  reimburse:
+    build: .
+    image: suryakita-reimburse:local
+    container_name: suryakita-reimburse
+    restart: unless-stopped
+    # PID 1 init memanen proses healthcheck yang yatim (lihat insiden Shelly 2026-12-08).
+    init: true
+    # Jaringan host: Shelly dipanggil lewat loopback, dan aplikasi hanya mengikat 127.0.0.1.
+    network_mode: host
+    env_file: .env
+    environment:
+      REIMBURSE_MODE: server
+      REIMBURSE_DATA: /data
+      REIMBURSE_PORT: "8094"
+      # Tanggal nota, jejak, dan nama cadangan mengikuti waktu Indonesia Barat.
+      TZ: Asia/Jakarta
+      MALLOC_ARENA_MAX: "2"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 768m
+    cpus: 0.75
+    pids_limit: 80
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8094/api/sehat', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
