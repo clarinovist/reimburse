@@ -8,7 +8,7 @@ import { periksaHitungan, periksaTanggal } from './hitung.js';
 import { editorRincian } from './rincian.js';
 
 function tombolHariIni(tanggal) {
-  const tombol = el('button', { type: 'button', class: 'tombol gelap hari-ini' }, 'Hari ini');
+  const tombol = el('button', { type: 'button', class: 'tombol hari-ini' }, 'Hari ini');
   tombol.addEventListener('click', () => {
     tanggal.input.value = tanggalLokal();
     tanggal.input.dispatchEvent(new Event('input', { bubbles: true }));

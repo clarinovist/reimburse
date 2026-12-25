@@ -1,26 +1,28 @@
-"""Penjaga mode server: izin ditanyakan ke Shelly untuk setiap permintaan.
+"""Penjaga mode server: izin ditanyakan ke Shelly untuk setiap permintaan data.
 
-Berjalan sebelum body dibaca. Apa pun yang tidak jelas berarti ditolak.
+Berjalan sebelum body dibaca. Yang terbuka tanpa masuk hanya berkas statis (supaya layar
+masuk bisa tampil) dan /api/sehat. Apa pun yang tidak jelas berarti ditolak.
 """
 
 import hmac
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import anyio
 import httpx
 from fastapi import Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import Response
 
-from app.akses import PERAN_ADMIN, PERAN_KHUSUS, Identitas
+from app.akses import PERAN_ADMIN, Identitas
 from app.config import PengaturanServer
 from app.galat import jawab_galat
 
 log = logging.getLogger("reimburse")
 
-COOKIE_SHELLY = "shelly_session"
-HALAMAN_SHELLY = "/shelly/"
+# Cookie pintu Reimburse sendiri; cookie dashboard Shelly tidak diterima.
+COOKIE_SHELLY = "shelly_reimburse"
 ALAMAT_SEHAT = "/api/sehat"
 BATAS_WAKTU_SHELLY = 3.0
 _MAKS_JAWABAN = 4096
@@ -30,16 +32,10 @@ _METODE_AMAN = frozenset({"GET", "HEAD", "OPTIONS"})
 _POLA_SESI = re.compile(r"[A-Za-z0-9_-]{16,256}")
 
 _PESAN = {
-    401: "Belum masuk. Masuk lewat Shelly dulu.",
+    401: "Belum masuk. Masuk dulu.",
     403: "Akun ini tidak punya akses ke Reimburse.",
     503: "Akun belum bisa diperiksa ke Shelly. Coba lagi sebentar.",
 }
-_HALAMAN_TOLAK = (
-    '<!doctype html><html lang="id"><head><meta charset="utf-8">'
-    '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    "<title>Reimburse</title></head><body><h1>Reimburse</h1><p>{pesan}</p>"
-    '<p><a href="/shelly/">Kembali ke Shelly</a></p></body></html>'
-)
 
 
 class Ditolak(Exception):
@@ -59,7 +55,7 @@ def _urai(jawab: httpx.Response) -> Identitas:
         raise ValueError("isian kosong atau bukan teks")
     if len(nama) > _MAKS_NAMA or len(csrf) > _MAKS_CSRF or not csrf.isascii():
         raise ValueError("isian tidak wajar")
-    return Identitas(nama, peran == PERAN_ADMIN, csrf, peran == PERAN_KHUSUS)
+    return Identitas(nama, peran == PERAN_ADMIN, csrf)
 
 
 async def tanya_shelly(url: str, sesi: str,
@@ -84,14 +80,26 @@ async def tanya_shelly(url: str, sesi: str,
         raise Ditolak(503) from None
 
 
-def _jawab_tolak(permintaan: Request, status: int) -> Response:
-    """API menjawab JSON; halaman tanpa sesi dialihkan, selain itu diberi pesan."""
+def alamat_statis(folder: Path) -> frozenset[str]:
+    """Alamat yang boleh dibuka tanpa masuk: "/" dan berkas yang benar-benar ada."""
+    berkas = (b.relative_to(folder) for b in folder.rglob("*") if b.is_file())
+    return frozenset({"/"} | {
+        f"/{b.as_posix()}" for b in berkas
+        if not any(bagian.startswith(".") for bagian in b.parts)})
+
+
+def _terbuka(permintaan: Request, statis: frozenset[str]) -> bool:
+    # `scope["path"]`, bukan `url.path`: yang terakhir bisa dikelabui header Host.
     jalur = permintaan.scope["path"]
-    if jalur.startswith("/api/") or permintaan.method not in ("GET", "HEAD"):
-        return jawab_galat(status, _PESAN[status])
-    if status == 401:
-        return RedirectResponse(HALAMAN_SHELLY, status_code=303)
-    return HTMLResponse(_HALAMAN_TOLAK.format(pesan=_PESAN[status]), status_code=status)
+    if permintaan.method == "GET" and jalur == ALAMAT_SEHAT:
+        return True
+    return permintaan.method in ("GET", "HEAD") and jalur in statis
+
+
+def _jawab_tolak(status: int) -> Response:
+    # 403 dari Shelly berarti aksesnya dicabut; ditandai supaya beda dari 403 lain.
+    tanda = {"tanpa_akses": True} if status == 403 else {}
+    return jawab_galat(status, _PESAN[status], **tanda)
 
 
 def _tolak_asal_atau_token(permintaan: Request, identitas: Identitas,
@@ -104,19 +112,19 @@ def _tolak_asal_atau_token(permintaan: Request, identitas: Identitas,
     return None
 
 
-def buat_penjaga(server: PengaturanServer, transport: httpx.AsyncBaseTransport
+def buat_penjaga(server: PengaturanServer, transport: httpx.AsyncBaseTransport,
+                 statis: frozenset[str]
                  ) -> Callable[[Request, Callable], Awaitable[Response]]:
     async def jaga(permintaan: Request, lanjut: Callable) -> Response:
-        # `scope["path"]`, bukan `url.path`: yang terakhir bisa dikelabui header Host.
-        if permintaan.method == "GET" and permintaan.scope["path"] == ALAMAT_SEHAT:
+        if _terbuka(permintaan, statis):
             return await lanjut(permintaan)
         sesi = permintaan.cookies.get(COOKIE_SHELLY, "")
         if not _POLA_SESI.fullmatch(sesi):
-            return _jawab_tolak(permintaan, 401)
+            return _jawab_tolak(401)
         try:
             identitas = await tanya_shelly(server.shelly_me_url, sesi, transport)
         except Ditolak as tolakan:
-            return _jawab_tolak(permintaan, tolakan.status)
+            return _jawab_tolak(tolakan.status)
         if permintaan.method not in _METODE_AMAN:
             tolakan = _tolak_asal_atau_token(permintaan, identitas, server.asal)
             if tolakan:

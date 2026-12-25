@@ -15,7 +15,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 Buka http://127.0.0.1:8090. Hentikan dengan Ctrl+C.
 
 Di mode lokal tidak ada login, jadi aplikasi hanya melayani komputer ini. Untuk dibuka dari HP,
-pasang di server (di bawah): di sana login memakai akun Shelly.
+pasang di server (di bawah): di sana ada layar masuk sendiri yang memakai akun Shelly.
 
 ## Membaca foto otomatis
 
@@ -48,13 +48,21 @@ Untuk memulihkan, hentikan aplikasi dan kembalikan folder itu sebagai `data/`.
 
 ## Pasang di server bersama Shelly
 
-Reimburse berjalan sebagai kontainer kedua di `/shelly/reimburse/`. Login dan akses akun
-diperiksa ke Shelly pada setiap permintaan; akses hanya bisa diberikan atau dicabut dari Shelly.
-Hanya admin yang bisa menghapus dan membatalkan pasangan reimburse. Foto disimpan di R2.
+Reimburse berjalan sebagai kontainer kedua di `/shelly/reimburse/`, dengan layar masuk dan
+cookie sesi sendiri (`shelly_reimburse`); cookie dashboard Shelly tidak berlaku di sini. Akun dan
+kata sandinya tetap milik Shelly, dan aksesnya diperiksa ke Shelly pada setiap permintaan data;
+akses hanya bisa diberikan atau dicabut dari Shelly. Yang terbuka tanpa masuk hanya berkas statis
+(halaman, skrip, gaya, ikon, manifest) dan `/api/sehat`. Hanya admin yang bisa menghapus dan
+membatalkan pasangan reimburse. Foto disimpan di R2.
+
+Di HP, Reimburse bisa dipasang di layar utama sebagai aplikasi sendiri (di Android lewat tombol
+"Pasang aplikasi" di beranda; di iPhone/iPad lewat Bagikan → Tambah ke Layar Utama). Tidak ada
+mode offline.
 
 Kurang satu saja isian `.env`, aplikasi menolak hidup.
 
-1. Siapkan Shelly yang sudah punya `GET /shelly/api/reimburse/me`.
+1. Siapkan Shelly yang sudah punya `POST /shelly/api/reimburse/login`,
+   `POST /shelly/api/reimburse/logout`, dan `GET /shelly/api/reimburse/me`.
 2. Di R2 buat bucket privat khusus Reimburse dan token yang hanya bisa membuka bucket itu.
 3. Di server, dalam folder proyek:
 

@@ -1,6 +1,7 @@
 // Halaman utama: angka belum direimburse, tab, dan daftar pembelian.
-import { api, keluar, sesiKini } from './api.js';
+import { api } from './api.js';
 import { el } from './dom.js';
+import { ajakanPasang } from './pasang.js';
 import {
   kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
   tanggalPendek,
@@ -14,48 +15,23 @@ export function pilihTab(baru) {
   tab = baru;
 }
 
-const tombolTambah = (kelasUtama, kelasKedua) => [
-  el('a', { class: `tombol ${kelasUtama}`, href: '#/unggah/nota' }, 'Unggah nota'),
-  el('a', { class: `tombol ${kelasKedua}`, href: '#/unggah/reimburse' }, 'Catat reimburse'),
+const tombolTambah = () => [
+  el('a', { class: 'tombol utama', href: '#/unggah/nota' }, 'Unggah nota'),
+  el('a', { class: 'tombol', href: '#/unggah/reimburse' }, 'Catat reimburse'),
 ];
 
-const tombolKeluar = (konteks) => el('button', {
-  type: 'button',
-  class: 'ke-shelly',
-  async onclick(e) {
-    const tombol = e.currentTarget;
-    tombol.disabled = true;
-    try {
-      await keluar();
-    } catch (galat) {
-      konteks.galat(galat);
-      tombol.disabled = false;
-    }
-  },
-}, 'Keluar');
+const judulHalaman = () => el('div', { class: 'judul-baris' },
+  el('h1', {}, 'Daftar nota', el('span', { class: 'titik', 'aria-hidden': 'true' }, '.')),
+  el('div', { class: 'judul-aksi hanya-pc' }, tombolTambah()));
 
-// Hanya di server aplikasi ini berada di bawah halaman Shelly. Akun khusus Reimburse
-// langsung dikembalikan ke sini oleh Shelly, jadi yang diberikan tombol keluar.
-function keShelly(konteks) {
-  const { mode, khusus } = sesiKini();
-  if (mode !== 'server') return null;
-  if (khusus) return tombolKeluar(konteks);
-  return el('a', { class: 'ke-shelly', href: '../' }, el('span', { 'aria-hidden': 'true' }, '‹'), 'Kembali ke Shelly');
-}
-
-const kepala = (konteks) => el('header', { class: 'kepala hanya-pc' },
-  el('strong', { class: 'merek' }, 'Reimburse'), keShelly(konteks), tombolTambah('terang', 'garis-terang'));
-
-function ringkasanAtas(ringkasan, nota, konteks) {
+function ringkasanAtas(ringkasan, nota) {
   const menunggu = nota.flatMap((n) => n.pengeluaran).filter((k) => k.layak).length;
   const keterangan = menunggu
     ? `${menunggu} pembayaran, sudah termasuk ongkir` : 'Tidak ada yang menunggu diganti';
-  return el('section', { class: 'ringkasan' },
-    el('div', { class: 'baris-merek hanya-hp' },
-      el('strong', { class: 'merek' }, 'Reimburse'), keShelly(konteks)),
-    el('h1', {}, 'Belum direimburse'),
+  return el('section', { class: 'kartu-angka' },
+    el('h2', {}, 'Belum direimburse'),
     el('div', { class: 'angka-besar' }, rupiah(ringkasan.total_belum)),
-    el('div', {}, keterangan));
+    el('p', {}, keterangan));
 }
 
 // Baris ringkas di bawah nama toko, hanya untuk HP.
@@ -106,7 +82,7 @@ function barisBayar(bayar) {
 }
 
 function tabel(judulKolom, baris) {
-  if (!baris.length) return el('p', { class: 'kosong' }, 'Belum ada apa-apa di sini.');
+  if (!baris.length) return el('p', { class: 'kosong-daftar' }, 'Belum ada apa-apa di sini.');
   return el('table', { class: 'daftar' },
     el('thead', {}, el('tr', {}, judulKolom.map((j) => el('th', { scope: 'col' }, j)))),
     el('tbody', {}, baris));
@@ -119,14 +95,15 @@ const isiDaftar = ({ nota, bayar }) => (tab === 'bayar'
 function deretTab(data, ganti) {
   const jumlah = (id) => (id === 'bayar' ? data.bayar.length : data.nota.filter((n) => n.status === id).length);
   return TAB.map(([id, nama]) => el('button', {
-    type: 'button', class: 'tab', 'aria-pressed': String(tab === id), onclick: () => ganti(id),
+    type: 'button', class: 'section-button', 'aria-pressed': String(tab === id), onclick: () => ganti(id),
   }, `${nama} (${jumlah(id)})`));
 }
 
 function isiUtama(data) {
-  const wadah = el('main', { class: 'utama-beranda' });
+  const wadah = el('div', {});
   const segarkan = () => wadah.replaceChildren(
-    el('div', { class: 'deret-tab' }, deretTab(data, ganti)), isiDaftar(data));
+    el('div', { class: 'workspace-sections', role: 'group', 'aria-label': 'Saring daftar' }, deretTab(data, ganti)),
+    el('div', { class: 'panel' }, isiDaftar(data)));
   const ganti = (baru) => {
     tab = baru;
     segarkan();
@@ -135,11 +112,12 @@ function isiUtama(data) {
   return wadah;
 }
 
-export async function halamanBeranda(konteks) {
+export async function halamanBeranda() {
   const [ringkasan, nota, bayar] = await Promise.all(
     [api('api/ringkasan'), api('api/nota'), api('api/pembayaran')]);
   if (!tab) tab = !ringkasan.jumlah_belum && ringkasan.jumlah_perlu_dicek ? 'perlu_dicek' : 'belum';
-  return el('div', { class: 'beranda' },
-    kepala(konteks), ringkasanAtas(ringkasan, nota, konteks), isiUtama({ nota, bayar }),
-    el('nav', { class: 'nav-bawah hanya-hp', 'aria-label': 'Tambah' }, tombolTambah('utama', 'garis')));
+  return el('div', {},
+    el('main', { class: 'beranda' },
+      ajakanPasang(), judulHalaman(), ringkasanAtas(ringkasan, nota), isiUtama({ nota, bayar })),
+    el('nav', { class: 'nav-bawah hanya-hp', 'aria-label': 'Tambah' }, tombolTambah()));
 }

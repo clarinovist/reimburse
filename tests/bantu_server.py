@@ -29,7 +29,7 @@ class ShellyPalsu:
         if self.penangan:
             return self.penangan(permintaan)
         for nama, akun in AKUN.items():
-            if permintaan.headers.get("cookie") == f"shelly_session={akun['sesi']}":
+            if permintaan.headers.get("cookie") == f"shelly_reimburse={akun['sesi']}":
                 if nama in self.dicabut:
                     return httpx.Response(403, json={"detail": "tanpa akses"})
                 return httpx.Response(200, json={
@@ -99,7 +99,7 @@ def masuk(aplikasi, nama="admin", **opsi) -> TestClient:
     akun = AKUN[nama]
     return TestClient(
         aplikasi, base_url=ASAL, follow_redirects=False,
-        headers={"cookie": f"shelly_session={akun['sesi']}", "origin": ASAL,
+        headers={"cookie": f"shelly_reimburse={akun['sesi']}", "origin": ASAL,
                  "x-csrf-token": akun["csrf"]}, **opsi)
 
 

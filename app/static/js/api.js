@@ -1,21 +1,39 @@
 // Panggilan ke server. Semua kegagalan menjadi GalatApi berpesan ramah.
 export class GalatApi extends Error {
   constructor(status, isi) {
-    super(isi?.pesan ?? 'Terjadi kesalahan. Coba lagi.');
+    // Reimburse memakai `pesan`; Shelly memakai `detail`, yang bisa berupa daftar saat 422.
+    const rinci = typeof isi?.detail === 'string' ? isi.detail : 'Terjadi kesalahan. Coba lagi.';
+    super(isi?.pesan ?? rinci);
     this.status = status;
     this.isi = isi ?? {};
   }
 }
 
+// Pintu masuk dan keluar milik Shelly, satu tingkat di atas aplikasi ini.
+const ALAMAT_MASUK = '../api/reimburse/login';
+const ALAMAT_KELUAR = '../api/reimburse/logout';
 const METODE_AMAN = ['GET', 'HEAD'];
-// Siapa yang masuk, diisi sekali dari server. `csrf` null dan mode "lokal" di komputer sendiri.
-let sesi = { akun: null, admin: false, csrf: null, mode: null, khusus: false };
+const SESI_KOSONG = Object.freeze({ akun: null, admin: false, csrf: null, mode: null });
+// Siapa yang masuk, diisi dari server. `csrf` null dan mode "lokal" di komputer sendiri.
+let sesi = SESI_KOSONG;
+let saatTerkunci = () => {};
 
 export const sesiKini = () => sesi;
 
-// 401 hanya terjadi di mode server: kembali ke halaman Shelly untuk masuk lagi.
-function periksaSesiHabis(status) {
-  if (status === 401 && sesi.mode !== 'lokal') location.assign('../');
+export function pantauTerkunci(fungsi) {
+  saatTerkunci = fungsi;
+}
+
+// Hanya di mode server. 401: belum atau tidak lagi masuk. `tanpa_akses`: aksesnya dicabut.
+function periksaTerkunci(status, isi) {
+  if (sesi.mode === 'lokal') return;
+  if (status === 401) {
+    const sebab = sesi.mode ? 'habis' : 'belum';
+    sesi = SESI_KOSONG;
+    saatTerkunci({ sebab });
+  } else if (status === 403 && isi?.tanpa_akses) {
+    saatTerkunci({ sebab: 'dicabut', pesan: isi.pesan });
+  }
 }
 
 const kepalaToken = () => (sesi.csrf ? { 'X-CSRF-Token': sesi.csrf } : {});
@@ -28,16 +46,20 @@ const tidakTerjangkau = () => new GalatApi(0, { pesan: 'Server tidak terjangkau.
 export const pesanGalat = (galat) => (galat instanceof GalatApi
   ? galat.message : 'Terjadi kesalahan di halaman. Muat ulang lalu coba lagi.');
 
-export async function api(jalur, opsi) {
+async function minta(jalur, opsi) {
   let jawab;
   try {
-    jawab = await fetch(jalur, denganToken(opsi));
+    jawab = await fetch(jalur, opsi);
   } catch (galat) {
     console.warn('Server tidak terjangkau', galat);
     throw tidakTerjangkau();
   }
-  const isi = await jawab.json().catch(() => null);
-  periksaSesiHabis(jawab.status);
+  return { jawab, isi: await jawab.json().catch(() => null) };
+}
+
+export async function api(jalur, opsi) {
+  const { jawab, isi } = await minta(jalur, denganToken(opsi));
+  periksaTerkunci(jawab.status, isi);
   if (!jawab.ok || isi === null) throw new GalatApi(jawab.status, isi);
   return isi;
 }
@@ -47,10 +69,20 @@ export async function muatSesi() {
   return sesi;
 }
 
-// Sesi milik Shelly, jadi keluarnya juga lewat Shelly.
+// Galatnya ditangani formulir masuk sendiri, jadi 401 di sini bukan "sesi habis".
+export async function masuk(username, password) {
+  const { jawab, isi } = await minta(ALAMAT_MASUK, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!jawab.ok) throw new GalatApi(jawab.status, isi);
+}
+
+// Halaman dimuat ulang supaya tidak ada data atau antrean akun lama yang tersisa.
 export async function keluar() {
-  await kirim('POST', '../api/logout', {});
-  location.assign('../');
+  await kirim('POST', ALAMAT_KELUAR, {});
+  location.replace('./');
 }
 
 export const kirim = (metode, jalur, isi) => api(jalur, {
@@ -70,7 +102,7 @@ export function unggahFoto(jalur, berkas, saatTerkirim) {
     for (const [nama, nilai] of Object.entries(kepalaToken())) xhr.setRequestHeader(nama, nilai);
     xhr.upload.addEventListener('load', saatTerkirim);
     xhr.addEventListener('load', () => {
-      periksaSesiHabis(xhr.status);
+      periksaTerkunci(xhr.status, xhr.response);
       if (xhr.status >= 200 && xhr.status < 300 && xhr.response !== null) selesai(xhr.response);
       else gagal(new GalatApi(xhr.status, xhr.response));
     });

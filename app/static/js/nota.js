@@ -146,7 +146,7 @@ function halamanPembelian(awal, konteks) {
   pantauUnggahan(ruang);
   if (awal.nota.diperiksa) aksi.rinci();
   else aksi.periksa();
-  return el('div', {}, kepala.simpul, bagian.utama, el('main', {}, bagian.unggah));
+  return el('div', {}, kepala.simpul, bagian.utama, el('main', { class: 'wadah-unggah' }, bagian.unggah));
 }
 
 export async function halamanNota(nomor, konteks) {

@@ -82,10 +82,9 @@ def test_bukan_admin_bisa_mengisi_dan_menandai(server):
 @pytest.mark.parametrize(("nama", "admin"), [("admin", True), ("budi", False)])
 def test_saya_di_server(server, nama, admin):
     assert masuk(server, nama).get("/api/saya").json() == {
-        "akun": nama, "admin": admin, "csrf": AKUN[nama]["csrf"], "mode": "server",
-        "khusus": not admin}
+        "akun": nama, "admin": admin, "csrf": AKUN[nama]["csrf"], "mode": "server"}
 
 
 def test_saya_di_lokal(klien):
     assert klien.get("/api/saya").json() == {
-        "akun": "lokal", "admin": True, "csrf": None, "mode": "lokal", "khusus": False}
+        "akun": "lokal", "admin": True, "csrf": None, "mode": "lokal"}

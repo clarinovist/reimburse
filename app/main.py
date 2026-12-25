@@ -1,6 +1,7 @@
 """Perakitan aplikasi. Jalankan: python -m app.main"""
 
 import logging
+import mimetypes
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,10 +18,12 @@ from app import (akses, cadangan, migrasi, nota, pembayaran, pengeluaran_api, r2
 from app.config import ALAMAT_IKAT, PORT, Pengaturan, muat_pengaturan
 from app.galat import pasang_penangan
 from app.keamanan import jaga_lokal, pasang_header
-from app.penjaga_server import buat_penjaga
+from app.penjaga_server import alamat_statis, buat_penjaga
 from app.penyimpanan import PenyimpananFolder
 
 FOLDER_STATIS = Path(__file__).resolve().parent / "static"
+# Python di image belum tentu mengenal akhiran ini.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 @asynccontextmanager
@@ -47,7 +50,8 @@ def _pasang_mode(app: FastAPI, pengaturan: Pengaturan,
     # Tanpa sambungan yang disimpan: Shelly di loopback, dan tidak ada yang basi.
     transport = transport_shelly or httpx.AsyncHTTPTransport(
         limits=httpx.Limits(max_keepalive_connections=0), trust_env=False)
-    app.middleware("http")(buat_penjaga(server, transport))
+    app.middleware("http")(
+        buat_penjaga(server, transport, alamat_statis(FOLDER_STATIS)))
     app.router.lifespan_context = _siklus_server
 
 

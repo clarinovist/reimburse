@@ -8,8 +8,6 @@ from app.galat import GalatAplikasi
 
 AKUN_LOKAL = "lokal"
 PERAN_ADMIN = "admin"
-# Akun yang di Shelly tidak punya halaman lain, jadi keluarnya dari sini.
-PERAN_KHUSUS = "reimburse"
 # Selain semua DELETE: (metode, pola rute) yang hanya boleh dijalankan admin.
 RUTE_ADMIN = frozenset({("POST", "/api/pembayaran/{nomor}/batal")})
 
@@ -22,7 +20,6 @@ class Identitas:
     admin: bool
     # None di mode lokal: tidak ada token yang perlu dikirim.
     csrf: str | None
-    khusus: bool = False
 
 
 LOKAL = Identitas(AKUN_LOKAL, True, None)
@@ -56,4 +53,4 @@ def saya(permintaan: Request) -> dict:
     identitas = permintaan.state.identitas
     mode = "server" if permintaan.app.state.pengaturan.server else "lokal"
     return {"akun": identitas.akun, "admin": identitas.admin,
-            "csrf": identitas.csrf, "mode": mode, "khusus": identitas.khusus}
+            "csrf": identitas.csrf, "mode": mode}

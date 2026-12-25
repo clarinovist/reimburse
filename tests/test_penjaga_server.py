@@ -1,15 +1,21 @@
 """Penjaga mode server: tanpa izin Shelly tidak ada yang bisa dibuka atau diubah."""
 
 import asyncio
+import re
+from urllib.parse import unquote
 
 import httpx
 import pytest
 from bantu import berkas_foto, buat_gambar, unggah
 from bantu_server import AKUN, ASAL, URL_SAYA, masuk, tamu
+from fastapi.routing import iter_route_contexts
 
 from app import penjaga_server
+from app.main import FOLDER_STATIS
 
-HALAMAN = ["/", "/index.html", "/style.css", "/js/app.js", "/tidak-ada"]
+STATIS = ["/", *sorted(f"/{b.relative_to(FOLDER_STATIS).as_posix()}"
+                       for b in FOLDER_STATIS.rglob("*")
+                       if b.is_file() and not b.name.startswith("."))]
 API = ["/api/saya", "/api/nota", "/api/ringkasan", "/api/pembayaran",
        "/api/foto/nota/1", "/api/foto/pengeluaran/1", "/api/foto/surat-jalan/1",
        "/api/foto/pembayaran/1", "/api/sehat/", "/api/tidak-ada"]
@@ -17,7 +23,7 @@ SESI_ADMIN = AKUN["admin"]["sesi"]
 
 
 def cookie(nilai=SESI_ADMIN):
-    return {"cookie": f"shelly_session={nilai}"}
+    return {"cookie": f"shelly_reimburse={nilai}"}
 
 
 def kirim(klien, **kepala):
@@ -35,11 +41,99 @@ def satu_foto(server):
     assert unggah(masuk(server)).status_code == 201
 
 
-@pytest.mark.parametrize("jalur", HALAMAN)
-def test_halaman_dan_berkas_statis_tanpa_cookie_dialihkan(server, shelly, jalur):
-    jawab = tamu(server).get(jalur)
+@pytest.mark.parametrize("jalur", STATIS)
+def test_halaman_dan_berkas_statis_terbuka_tanpa_login(server, shelly, jalur):
+    """Layar masuk harus bisa tampil; isinya tidak memuat data apa pun."""
+    assert tamu(server).get(jalur).status_code == 200
+    assert tamu(server).head(jalur).status_code == 200
+    assert shelly.permintaan == []
 
-    assert (jawab.status_code, jawab.headers["location"]) == (303, "/shelly/")
+
+def test_daftar_terbuka_hanya_berkas_nyata_dan_tanpa_api():
+    terbuka = penjaga_server.alamat_statis(FOLDER_STATIS)
+
+    assert terbuka == frozenset(STATIS)
+    assert "/index.html" in terbuka and "/js/app.js" in terbuka
+    assert not any(jalur.startswith("/api") for jalur in terbuka)
+
+
+def test_berkas_tersembunyi_tidak_dibuka(tmp_path):
+    for nama in ("a.js", ".DS_Store", ".rahasia/b.js"):
+        berkas = tmp_path / nama
+        berkas.parent.mkdir(exist_ok=True)
+        berkas.write_text("x")
+
+    assert penjaga_server.alamat_statis(tmp_path) == {"/", "/a.js"}
+
+
+@pytest.mark.parametrize("metode", ["post", "put", "patch", "delete", "options"])
+@pytest.mark.parametrize("jalur", ["/", "/index.html", "/js/app.js"])
+def test_statis_hanya_get_dan_head(server, metode, jalur):
+    assert getattr(tamu(server), metode)(jalur).status_code == 401
+
+
+@pytest.mark.parametrize("jalur", [
+    "/tidak-ada", "/js", "/js/", "/js/tidak-ada.js", "/index.html/", "/JS/app.js",
+    "/.DS_Store", "/static/index.html"])
+def test_alamat_statis_tak_dikenal_wajib_sesi(server, shelly, jalur):
+    assert tamu(server).get(jalur).status_code == 401
+    assert shelly.permintaan == []
+
+
+def panggil_get(aplikasi, raw_path, metode="GET"):
+    """Panggilan ASGI mentah: klien HTTP merapikan "." dan ".." sebelum mengirim."""
+    terkirim = []
+
+    async def terima():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def kirim_balik(pesan):
+        terkirim.append(pesan)
+
+    lingkup = {
+        "type": "http", "http_version": "1.1", "method": metode, "scheme": "https",
+        "path": unquote(raw_path), "raw_path": raw_path.encode(), "query_string": b"",
+        "root_path": "", "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 8094),
+        "headers": []}
+    asyncio.run(aplikasi(lingkup, terima, kirim_balik))
+    badan = b"".join(p.get("body", b"") for p in terkirim[1:])
+    return terkirim[0]["status"], badan
+
+
+@pytest.mark.parametrize("metode", ["GET", "HEAD"])
+@pytest.mark.parametrize("jalur", [
+    "//api/nota", "/./api/nota", "/js/../api/nota", "/%2e/api/nota",
+    "/js/%2e%2e/api/nota", "/js%2f..%2fapi/nota", "/%2fapi/nota", "/index.html/../api/nota",
+    "//index.html", "/js//app.js", "/./index.html", "/js/../index.html",
+    "/index.html%00", "/index.html%0a", "/%2e%2e/app/main.py", "/../main.py"])
+def test_bentuk_jalur_aneh_tidak_membocorkan_apa_pun(server, shelly, satu_foto, jalur, metode):
+    sebelum = len(shelly.permintaan)
+
+    status, badan = panggil_get(server, jalur, metode)
+
+    assert status == 401
+    assert re.fullmatch(rb'(\{"pesan":"[^"]*"\})?', badan)
+    assert len(shelly.permintaan) == sebelum
+
+
+def test_setiap_rute_api_wajib_sesi(server):
+    """Termasuk rute yang ditambahkan nanti."""
+    rute = [(metode, re.sub(r"\{[^}]+\}", "1", c.path))
+            for c in iter_route_contexts(server.routes)
+            if (c.path or "").startswith("/api/") for metode in c.methods or ()]
+
+    assert len(rute) > 10
+    for metode, jalur in rute:
+        if (metode, jalur) != ("GET", "/api/sehat"):
+            assert tamu(server).request(metode, jalur).status_code == 401, (metode, jalur)
+
+
+def test_cookie_dashboard_saja_tidak_diterima(server, shelly):
+    klien = tamu(server, cookie=f"shelly_session={SESI_ADMIN}", origin=ASAL,
+                 **{"x-csrf-token": AKUN["admin"]["csrf"]})
+
+    assert klien.get("/api/nota").status_code == 401
+    assert kirim(klien).status_code == 401
     assert shelly.permintaan == []
 
 
@@ -82,7 +176,8 @@ def test_cookie_berbentuk_aneh_ditolak_tanpa_bertanya(server, shelly, nilai):
 
 
 def test_hanya_cookie_sesi_yang_diteruskan(server, shelly):
-    klien = tamu(server, cookie=f"lain=rahasia; shelly_session={SESI_ADMIN}; x=1",
+    klien = tamu(server, cookie=(f"lain=rahasia; shelly_session=rahasia-dashboard-123; "
+                                 f"shelly_reimburse={SESI_ADMIN}; x=1"),
                  authorization="Bearer rahasia", **{"x-csrf-token": "rahasia"},
                  origin=ASAL, referer="https://rahasia.example")
 
@@ -90,7 +185,7 @@ def test_hanya_cookie_sesi_yang_diteruskan(server, shelly):
 
     (tanya,) = shelly.permintaan
     assert (tanya.method, str(tanya.url)) == ("GET", URL_SAYA)
-    assert tanya.headers["cookie"] == f"shelly_session={SESI_ADMIN}"
+    assert tanya.headers["cookie"] == f"shelly_reimburse={SESI_ADMIN}"
     assert set(tanya.headers) <= {"host", "cookie"}
 
 
@@ -107,15 +202,12 @@ def test_tanpa_cache_pencabutan_langsung_berlaku(server, shelly):
 def test_jawaban_tolak_shelly_diteruskan(server, shelly, status, harapan):
     shelly.penangan = lambda _: httpx.Response(status, json={"detail": "x"})
 
-    assert masuk(server).get("/api/nota").status_code == harapan
+    jawab = masuk(server).get("/api/nota")
+    assert jawab.status_code == harapan
+    # Hanya pencabutan akses yang ditandai, supaya halaman tidak salah mengartikan 403 lain.
+    assert jawab.json().get("tanpa_akses", False) is (harapan == 403)
     assert kirim(masuk(server)).status_code == harapan
-    halaman = masuk(server).get("/")
-    if harapan == 401:
-        assert (halaman.status_code, halaman.headers["location"]) == (303, "/shelly/")
-    else:
-        assert halaman.status_code == 403
-        assert halaman.headers["content-type"].startswith("text/html")
-        assert "akses" in halaman.text and "<script" not in halaman.text
+    assert masuk(server).get("/").status_code == 200
 
 
 def lempar(galat):
@@ -158,9 +250,7 @@ def test_shelly_bermasalah_berarti_503(server, shelly, penangan, caplog):
 
     assert masuk(server).get("/api/nota").status_code == 503
     assert kirim(masuk(server)).status_code == 503
-    halaman = masuk(server).get("/")
-    assert halaman.status_code == 503
-    assert halaman.headers["content-type"].startswith("text/html")
+    assert masuk(server).get("/").status_code == 200
     assert SESI_ADMIN not in caplog.text
     shelly.penangan = None
     tanpa_data(server)
@@ -190,6 +280,7 @@ def test_csrf_salah_atau_kosong_ditolak(server, csrf):
     jawab = kirim(klien, **({} if csrf is None else {"x-csrf-token": csrf}))
 
     assert jawab.status_code == 403
+    assert "tanpa_akses" not in jawab.json()
     tanpa_data(server)
 
 

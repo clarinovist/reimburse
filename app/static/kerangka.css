@@ -1,0 +1,64 @@
+/* Kepala aplikasi (seperti Gudang), pesan, baris kembali, layar masuk, dan layar pesan tunggal. */
+.app-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px;
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: var(--teal-dark); color: var(--surface);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 19px; }
+.brand strong { display: flex; flex-direction: column; line-height: 1.15; }
+.brand small { color: #a9c5bd; font-size: 10px; letter-spacing: 1.2px; }
+.brand > span { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px; background: #d9edbf; color: #183d34; font-size: 27px; font-weight: 800; }
+.app-status { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 14px; }
+.app-status > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-status button { flex: 0 0 auto; min-height: 44px; padding: 8px 14px; border: 1px solid #46645e; border-radius: 12px; background: transparent; color: var(--surface); font-weight: 700; cursor: pointer; }
+
+.pesan { position: sticky; top: env(safe-area-inset-top); z-index: 30; padding: 12px 16px; border-bottom: 1px solid #bfdcc8; background: #e4f2e8; color: #124c42; font-size: 12px; font-weight: 600; text-align: center; }
+.pesan.gagal { background: #fff0ed; border-color: #edd1cc; color: #a13131; }
+
+main { max-width: var(--lebar-isi); margin: 0 auto; padding: 34px 38px 32px; }
+.memuat { padding: 24px; }
+
+.jejak {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--line);
+  padding-inline: max(38px, calc((100% - var(--lebar-isi)) / 2 + 38px));
+}
+.kembali { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; font-size: 12px; font-weight: 600; text-decoration: none; }
+.panah { font-size: 20px; line-height: 1; }
+.judul-halaman { font-size: 14px; font-weight: 600; }
+
+.layar-masuk { display: grid; place-items: center; min-height: calc(100vh - 160px); padding: 16px max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.kartu-masuk { width: min(100%, 480px); padding: 26px; }
+.kartu-masuk h1 { margin: 15px 0 10px; font-size: 28px; letter-spacing: -1px; }
+.petunjuk { color: var(--muted); }
+.kartu-masuk input:not([type="checkbox"]):not([type="file"]) { min-height: 48px; }
+.kartu-masuk .tombol { min-height: 48px; }
+.galat-isian { min-height: 20px; margin: 10px 0; color: var(--danger); font-size: 12px; }
+
+.tengah { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 560px; margin: 24px auto; padding: 42px 24px; text-align: center; }
+.tengah h1 { margin: 0; font-size: 24px; letter-spacing: -.7px; }
+.cap { padding: 6px 18px; border: 3px solid var(--teal); border-radius: 8px; color: var(--teal); font-size: 28px; font-weight: 800; line-height: 1.2; transform: rotate(-4deg); }
+
+@media (min-width: 768px) {
+  .brand { font-size: 21px; }
+}
+@media (min-width: 1500px) {
+  main { padding: 42px 48px 32px; }
+}
+@media (max-width: 1200px) {
+  main { padding: 28px 25px; }
+  .jejak { padding-inline: 25px; }
+}
+@media (max-width: 767px) {
+  main { padding: 24px max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .jejak { padding-inline: max(6px, env(safe-area-inset-left)); gap: 8px; }
+  .kembali { justify-content: center; }
+  .panah { font-size: 28px; }
+  .teks-kembali { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pesan { font-size: 13px; }
+  .kartu-masuk { padding: 20px; }
+  .kartu-masuk h1 { font-size: 26px; }
+  .petunjuk { font-size: 15px; }
+  .kartu-masuk .tombol { font-size: 14px; }
+  .tengah { margin: 16px; padding: 32px 18px; }
+  .tengah h1 { font-size: 21px; }
+}

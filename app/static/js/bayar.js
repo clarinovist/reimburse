@@ -16,7 +16,8 @@ const kepalaBukti = () => el('div', {}, el('h1', {}, 'Bukti reimburse'), el('p',
 const kerangka = (kiri, kanan) => el('div', {},
   kepalaHalaman('Catat reimburse').simpul,
   el('main', { class: 'dua-kolom cocokkan' },
-    el('section', { class: 'panel-bukti' }, kiri), el('section', { class: 'isian' }, kanan)));
+    el('section', { class: 'panel panel-bukti' }, kiri),
+    el('section', { class: 'isian' }, el('div', { class: 'panel kartu' }, kanan))));
 
 // Semua pengeluaran yang cocok dengan `saring`, beserta notanya, urut dari yang tertua.
 function pengeluaranDari(nota, saring) {
@@ -107,7 +108,7 @@ async function layarSelesai(hasil, jumlah, konteks) {
   const selisih = hasil.selisih ? ` ${kalimatSelisih(hasil.selisih)}.` : '';
   const clear = rinci.nota.every((n) => n.status === 'sudah');
   const tab = rinci.nota.some((n) => n.status === 'sudah') ? 'sudah' : 'belum';
-  return el('main', { class: 'tengah' },
+  return el('main', { class: 'tengah panel' },
     el('div', { class: 'cap' }, clear ? 'Clear' : 'Diganti'),
     el('h1', {}, `${jumlah} pembayaran sudah diganti kakak`),
     el('p', {}, `Dari transfer ${rupiah(hasil.nominal)}.${selisih} Sisa yang belum direimburse ${rupiah(ringkasan.total_belum)}.`),

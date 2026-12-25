@@ -64,12 +64,12 @@ export function aturLunas(nota, nilai, selesai, konteks) {
 function pilihanCara(item, unggah) {
   const cara = item?.cara ?? 'tunai';
   const satu = (nilai, teks, aksi) => el('button', {
-    type: 'button', class: 'tab cara', 'aria-pressed': String(cara === nilai),
+    type: 'button', class: 'section-button', 'aria-pressed': String(cara === nilai),
     disabled: Boolean(item) && cara !== nilai, onclick: aksi,
   }, teks);
   const diam = () => {};
   return el('div', {},
-    el('div', { class: 'deret-cara', role: 'group', 'aria-label': 'Cara bayar' },
+    el('div', { class: 'workspace-sections deret-cara', role: 'group', 'aria-label': 'Cara bayar' },
       satu('transfer', 'Transfer', item ? diam : unggah), satu('tunai', 'Tunai', diam)),
     item ? el('p', { class: 'keterangan' }, sesiKini().admin
       ? 'Untuk mengganti cara, hapus dulu ongkirnya.'

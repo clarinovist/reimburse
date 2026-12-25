@@ -24,10 +24,10 @@ function daftarFoto({ nota, bayar }) {
 }
 
 export function panelFoto() {
-  const tombolFoto = el('div', { class: 'deret-foto', role: 'group', 'aria-label': 'Pilih foto' });
+  const tombolFoto = el('div', { class: 'workspace-sections', role: 'group', 'aria-label': 'Pilih foto' });
   const gambar = el('img', {});
   const tautan = el('a', { class: 'hanya-pc', target: '_blank', rel: 'noopener' }, 'Buka foto ukuran penuh');
-  const perbesar = el('button', { type: 'button', class: 'tombol gelap ganti-foto hanya-hp' }, 'Lihat foto utuh');
+  const perbesar = el('button', { type: 'button', class: 'tombol ganti-foto hanya-hp' }, 'Lihat foto utuh');
   const simpul = el('section', { class: 'panel-foto', 'aria-label': 'Foto dokumen' }, tombolFoto, gambar, perbesar, tautan);
   perbesar.addEventListener('click', () => {
     const utuh = simpul.classList.toggle('utuh');
@@ -42,7 +42,7 @@ export function panelFoto() {
     tautan.href = aktif.sumber;
     tombolFoto.hidden = !bertombol || semua.length < 2;
     tombolFoto.replaceChildren(...semua.map((f) => el('button', {
-      type: 'button', class: 'tab cara', 'aria-pressed': String(f.id === aktif.id),
+      type: 'button', class: 'section-button', 'aria-pressed': String(f.id === aktif.id),
       onclick: () => tampil(data, f.id, bertombol),
     }, f.nama)));
   };

@@ -92,9 +92,10 @@ export function layarUnggah(opsi, konteks) {
   const kaki = el('div', { class: 'kaki-unggah' });
   const simpul = el('div', { class: 'unggah', 'data-unggah': opsi.kunci },
     el('div', {}, el('h1', {}, opsi.judul), el('p', {}, opsi.untuk)),
-    pemilih, el('p', {}, opsi.petunjuk),
-    el('p', { class: 'keterangan' }, 'JPG, PNG, WebP, atau HEIC dari iPhone. Maksimal 15 MB per foto.'),
-    opsi.tambahan ?? null, baris, kaki);
+    el('div', { class: 'panel kartu' },
+      pemilih, el('p', {}, opsi.petunjuk),
+      el('p', { class: 'keterangan' }, 'JPG, PNG, WebP, atau HEIC dari iPhone. Maksimal 15 MB per foto.'),
+      opsi.tambahan ?? null, baris, kaki));
   const segarkan = () => {
     const daftar = butirUntuk(opsi.kunci);
     baris.replaceChildren(...daftar.map((b) => barisButir(b, konteks)));

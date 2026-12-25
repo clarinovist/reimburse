@@ -54,16 +54,23 @@ def test_header_pada_penolakan_lokal_dan_galat_tak_terduga(aplikasi, klien, monk
 
 
 @pytest.mark.parametrize("jalur", ["/", "/js/app.js", "/style.css"])
-def test_berkas_statis_selalu_ditanyakan_ulang_ke_penjaga(server, shelly, jalur):
-    """Tanpa ini browser memakai salinannya tanpa bertanya, juga setelah akses dicabut."""
-    klien = masuk(server, "budi")
-    pertama = klien.get(jalur)
+def test_berkas_statis_selalu_ditanyakan_ulang(server, jalur):
+    """Tanpa ini browser memakai skrip basi setelah rilis."""
+    pertama = tamu(server).get(jalur)
     sidik = {"if-none-match": pertama.headers["etag"]}
 
     assert pertama.headers["cache-control"] == "no-cache"
-    assert klien.get(jalur, headers=sidik).status_code == 304
+    assert tamu(server).get(jalur, headers=sidik).status_code == 304
+
+
+def test_data_tidak_disimpan_di_cache_dan_berhenti_saat_dicabut(server, shelly):
+    klien = masuk(server, "budi")
+
+    assert klien.get("/api/nota").headers["cache-control"] == "no-store"
     shelly.dicabut = {"budi"}
-    assert klien.get(jalur, headers=sidik).status_code == 403
+    jawab = klien.get("/api/nota")
+
+    assert (jawab.status_code, jawab.headers["cache-control"]) == (403, "no-store")
 
 
 # Yang dilarang CSP tanpa 'unsafe-inline': atribut style/on*, elemen style, dan skrip inline.

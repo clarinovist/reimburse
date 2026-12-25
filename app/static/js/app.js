@@ -1,7 +1,9 @@
-// Perute berbasis hash dan pemberitahuan unggahan yang ditinggalkan.
+// Perute berbasis hash, layar masuk, dan pemberitahuan unggahan yang ditinggalkan.
 import { el } from './dom.js';
-import { muatSesi, pesanGalat, sesiKini } from './api.js';
+import { muatSesi, pantauTerkunci, pesanGalat, sesiKini } from './api.js';
+import { layarMasuk, layarTanpaAkses, pasangKeluar, perbaruiKepala } from './gerbang.js';
 import { dengar } from './antrean.js';
+import { pantauPasang } from './pasang.js';
 import { halamanBeranda } from './beranda.js';
 import { halamanNota } from './nota.js';
 import { halamanBayar } from './bayar.js';
@@ -9,6 +11,9 @@ import { halamanUnggah, statusButir } from './unggah.js';
 
 const layar = document.getElementById('layar');
 const pesan = document.getElementById('pesan');
+const PESAN_MASUK = { belum: '', habis: 'Sesi habis. Silakan masuk lagi.' };
+// 'masuk' atau 'akses' selama halaman biasa tidak boleh digambar.
+let gerbang = null;
 let giliran = 0;
 let pesanBerikut = [''];
 let lepas = [];
@@ -22,6 +27,8 @@ export const konteks = {
   },
   galat(galat) {
     console.warn(galat);
+    // Sudah dijawab oleh layar masuk.
+    if (galat.status === 401 || galat.isi?.tanpa_akses) return;
     konteks.pesan(pesanGalat(galat), true);
   },
   diBeranda: () => !/^#\/(nota|bayar|unggah)\//.test(location.hash),
@@ -47,16 +54,39 @@ function halaman() {
   if (nama === 'nota') return halamanNota(Number(nomor), konteks);
   if (nama === 'bayar') return halamanBayar(Number(nomor), konteks);
   if (nama === 'unggah') return halamanUnggah(nomor, konteks);
-  return halamanBeranda(konteks);
+  return halamanBeranda();
 }
 
-async function gambar() {
-  const ini = ++giliran;
+// Melepas halaman yang sedang tampil; hasil gambar yang masih berjalan diabaikan.
+function lepasHalaman() {
+  giliran += 1;
   lepas.forEach((fungsi) => fungsi());
   lepas = [];
+  return giliran;
+}
+
+function tutupHalaman(jenis, isi) {
+  lepasHalaman();
+  gerbang = jenis;
+  konteks.pesan('');
+  layar.replaceChildren(isi);
+  perbaruiKepala(sesiKini());
+  window.scrollTo(0, 0);
+}
+
+const layarGagal = (galat) => el('main', { class: 'tengah panel' },
+  el('p', {}, pesanGalat(galat)),
+  galat.status === 503
+    ? el('button', { type: 'button', class: 'tombol utama', onclick: () => gambar() }, 'Coba lagi')
+    : el('a', { class: 'tombol utama', href: '#/', onclick: () => konteks.muatUlang() }, 'Muat daftar nota'));
+
+async function gambar() {
+  if (gerbang) return;
+  const ini = lepasHalaman();
   try {
     // Hak dan token harus sudah ada sebelum halaman digambar.
     if (!sesiKini().mode) await muatSesi();
+    perbaruiKepala(sesiKini());
     const isi = await halaman();
     if (ini !== giliran) return;
     konteks.kotor = false;
@@ -64,17 +94,30 @@ async function gambar() {
   } catch (galat) {
     if (ini !== giliran) return;
     konteks.galat(galat);
-    layar.replaceChildren(el('main', { class: 'tengah' },
-      el('p', {}, pesanGalat(galat)),
-      el('a', { class: 'tombol utama', href: '#/', onclick: () => konteks.muatUlang() }, 'Muat daftar nota'),
-      // Akses dicabut atau Shelly tidak menjawab: beri jalan keluar.
-      [403, 503].includes(galat.status) ? el('a', { class: 'tombol garis', href: '../' }, 'Kembali ke Shelly') : null));
+    layar.replaceChildren(layarGagal(galat));
   }
 }
 
+async function bukaKembali() {
+  await muatSesi();
+  gerbang = null;
+  gambar();
+}
+
+pantauTerkunci(({ sebab, pesan: alasan }) => {
+  // Token masih diketahui, jadi tombol Keluar tetap bekerja.
+  if (sebab === 'dicabut' && sesiKini().csrf) return tutupHalaman('akses', layarTanpaAkses(alasan));
+  // Beberapa permintaan bisa gagal berbarengan; layar masuk yang sudah tampil jangan digambar ulang.
+  if (gerbang === 'masuk') return null;
+  const isi = layarMasuk({ pesan: PESAN_MASUK[sebab] ?? alasan, saatMasuk: bukaKembali });
+  return tutupHalaman('masuk', isi);
+});
+pasangKeluar(konteks.galat);
+pantauPasang();
+
 // Unggahan yang selesai saat layarnya tidak sedang dilihat tetap diberitahukan.
 dengar((butir) => {
-  if (!['siap', 'ganda', 'gagal'].includes(butir.status)) return;
+  if (gerbang || !['siap', 'ganda', 'gagal'].includes(butir.status)) return;
   if (document.querySelector(`[data-unggah="${butir.kunci}"]`)?.offsetParent) return;
   konteks.pesan(`${butir.judul}: ${statusButir(butir)}`, butir.status !== 'siap');
   if (konteks.diBeranda()) konteks.muatUlang();

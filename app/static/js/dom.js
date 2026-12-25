@@ -23,18 +23,17 @@ export function bidang(label, atribut, catatan = null) {
   return { kotak, input };
 }
 
-// PC: merek dan tombol kembali. HP: panah kembali dan judul halaman.
+// Baris di bawah kepala aplikasi: tombol kembali, dan di HP judul halaman.
 // `saatMundur` mengembalikan true bila sudah menangani sendiri (mis. menutup form).
 export function kepalaHalaman(judul, saatMundur = () => false) {
   const teks = el('strong', { class: 'judul-halaman hanya-hp' }, judul);
   const onclick = (kejadian) => {
     if (saatMundur()) kejadian.preventDefault();
   };
-  const simpul = el('header', { class: 'kepala' },
-    el('strong', { class: 'merek hanya-pc' }, 'Reimburse'),
-    el('a', { class: 'kembali hanya-hp', href: '#/', 'aria-label': 'Kembali', onclick },
-      el('span', { 'aria-hidden': 'true' }, '‹')),
-    teks,
-    el('a', { class: 'tombol garis-terang hanya-pc', href: '#/' }, 'Kembali ke daftar'));
+  const simpul = el('nav', { class: 'jejak', 'aria-label': 'Halaman' },
+    el('a', { class: 'kembali', href: '#/', onclick },
+      el('span', { class: 'panah', 'aria-hidden': 'true' }, '‹'),
+      el('span', { class: 'teks-kembali' }, 'Kembali ke daftar')),
+    teks);
   return { simpul, ubahJudul: (baru) => { teks.textContent = baru; } };
 }
