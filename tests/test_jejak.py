@@ -86,6 +86,8 @@ def test_semua_rute_pengubah_tercakup_skenario_di_atas(server):
         ("POST", "/api/pembayaran/{nomor}/batal"),
         # Skenarionya di test_ongkir.py, test_deposit.py, dan test_potong.py.
         ("POST", "/api/ongkir"), ("POST", "/api/ongkir/tunai"),
+        # Skenarionya di test_jasa.py.
+        ("POST", "/api/jasa"), ("POST", "/api/jasa/tunai"),
         ("POST", "/api/pemasok"), ("PUT", "/api/pemasok/{nomor}"),
         ("POST", "/api/pemasok/{nomor}/deposit"),
         ("PUT", "/api/deposit/{nomor}"), ("DELETE", "/api/deposit/{nomor}"),
@@ -152,7 +154,7 @@ def test_database_tanpa_tabel_jejak_mendapatkannya(klien, pengaturan, ulang):
         buat_app(pengaturan)
 
     with db.buka(pengaturan.berkas_db) as kon:
-        assert kon.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert kon.execute("PRAGMA user_version").fetchone()[0] == 3
         assert sebelum == {t: [tuple(r) for r in kon.execute(f"SELECT * FROM {t}")]
                            for t in sebelum}
         assert kon.execute("SELECT COUNT(*) FROM jejak").fetchone()[0] == 0

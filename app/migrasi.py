@@ -10,9 +10,9 @@ from app.config import Pengaturan
 
 log = logging.getLogger("reimburse")
 
-VERSI = 2
+VERSI = 3
 # Database berisi disalin ke sini sebelum bentuknya diubah. Tidak pernah ditimpa.
-NAMA_SALINAN = "reimburse.sebelum-v2.sqlite3"
+NAMA_SALINAN = "reimburse.sebelum-v3.sqlite3"
 _SEMUA_FOTO = (
     "SELECT foto FROM nota UNION ALL SELECT foto FROM pembayaran "
     "UNION ALL SELECT foto FROM surat_jalan UNION ALL SELECT foto FROM uang_deposit "
@@ -110,6 +110,15 @@ def _ke_versi_2(kon: sqlite3.Connection) -> None:
     db.buat_tabel(kon)
 
 
+def _ke_versi_3(kon: sqlite3.Connection) -> None:
+    """Jenis `jasa` dan kolom `nama`. Jalur dari versi 1 sudah berbentuk baru."""
+    if "nama" not in _kolom(kon, "pengeluaran"):
+        _bangun_ulang(kon, "pengeluaran", db.TABEL_PENGELUARAN,
+                      f"{_KOLOM_PENGELUARAN}, catatan")
+    # Indeksnya ikut terbuang bersama tabel lama.
+    db.buat_tabel(kon)
+
+
 def _salin_sebelum_migrasi(kon: sqlite3.Connection, pengaturan: Pengaturan) -> None:
     """Salin database yang sudah berisi. Gagal menyalin berarti migrasi tidak jalan.
 
@@ -131,6 +140,7 @@ def _naikkan(kon: sqlite3.Connection, versi: int, folder: Path | None) -> None:
     if versi < 1:
         _ke_versi_1(kon, folder)
     _ke_versi_2(kon)
+    _ke_versi_3(kon)
     if kon.execute("PRAGMA foreign_key_check").fetchone():
         raise RuntimeError("Migrasi dibatalkan: hubungan antar data rusak.")
     kon.execute(f"PRAGMA user_version = {VERSI:d}")

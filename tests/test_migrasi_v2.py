@@ -167,7 +167,7 @@ def skema(berkas):
 
 
 def salinan(pengaturan):
-    return pengaturan.folder_data / "reimburse.sebelum-v2.sqlite3"
+    return pengaturan.folder_data / "reimburse.sebelum-v3.sqlite3"
 
 
 def buka_klien(pengaturan):
@@ -177,7 +177,7 @@ def buka_klien(pengaturan):
 def test_isi_nomor_dan_angka_sama(pengaturan, lama):
     klien = buka_klien(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan.berkas_db) == lama
     assert klien.get("/api/ringkasan").json() == {
         **RINGKASAN_V1, "talangan_deposit": 0, "pegang_deposit": 0}
@@ -215,7 +215,7 @@ def test_salinan_yang_ada_tidak_ditimpa(pengaturan, lama):
     buat_app(pengaturan)
 
     assert salinan(pengaturan).read_bytes() == b"salinan lama"
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
 
 
 def test_gagal_di_tengah_tidak_mengubah_apa_pun(pengaturan, lama, monkeypatch):
@@ -234,7 +234,7 @@ def test_gagal_di_tengah_tidak_mengubah_apa_pun(pengaturan, lama, monkeypatch):
 
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan.berkas_db) == lama
 
 
@@ -258,7 +258,7 @@ def test_database_baru_tanpa_salinan(pengaturan):
     buat_app(pengaturan)
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert not salinan(pengaturan).exists()
 
 
@@ -269,7 +269,7 @@ def test_versi_0_langsung_ke_2(pengaturan):
 
     klien = buka_klien(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert salinan(pengaturan).exists()
     assert ongkir_lepas(klien, 5) == 3
     supplier = pemasok_jadi(klien, saldo_awal=50)

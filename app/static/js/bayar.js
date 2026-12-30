@@ -3,8 +3,8 @@ import { api, kirim, sesiKini } from './api.js';
 import { bidang, el, kepalaHalaman } from './dom.js';
 import { pilihTab } from './beranda.js';
 import {
-  jumlahkan, kalimatSelisih, namaKeluar, namaToko, nomorPembelian, ribuan, rupiah, tanggalPendek,
-  uraiRupiah,
+  halamanLepas, judulLepas, jumlahkan, kalimatSelisih, namaKeluar, namaToko, nomorPembelian, ribuan, rupiah,
+  tanggalPendek, uraiRupiah,
 } from './format.js';
 
 const fotoBukti = (bayar) => el('img', {
@@ -19,8 +19,8 @@ const kerangka = (kiri, kanan) => el('div', {},
     el('section', { class: 'panel panel-bukti' }, kiri),
     el('section', { class: 'isian' }, el('div', { class: 'panel kartu' }, kanan))));
 
-// Semua pengeluaran yang cocok dengan `saring`, beserta notanya (null untuk ongkir tanpa nota),
-// urut dari yang tertua.
+// Semua pengeluaran yang cocok dengan `saring`, beserta notanya (null untuk ongkir tanpa nota dan
+// jasa), urut dari yang tertua.
 function pengeluaranDari({ nota, ongkir }, saring) {
   const semua = [
     ...nota.flatMap((n) => n.pengeluaran.filter(saring).map((k) => ({ ...k, nota: n }))),
@@ -30,10 +30,10 @@ function pengeluaranDari({ nota, ongkir }, saring) {
   return [...semua].sort((a, b) => kunci(a).localeCompare(kunci(b)) || a.id - b.id);
 }
 
-const tujuanKeluar = (k) => (k.nota ? `#/nota/${k.nota.id}` : `#/ongkir/${k.id}`);
+const tujuanKeluar = (k) => (k.nota ? `#/nota/${k.nota.id}` : halamanLepas(k));
 
 function infoKeluar(k) {
-  const judul = k.nota ? namaToko(k.nota.toko) : 'Ongkir, tanpa nota';
+  const judul = k.nota ? namaToko(k.nota.toko) : `${judulLepas(k)}, tanpa nota`;
   const rinci = k.nota
     ? [nomorPembelian(k.nota), namaKeluar(k), tanggalPendek(k.tanggal)]
     : [k.penerima, k.catatan, tanggalPendek(k.tanggal)];
@@ -238,8 +238,8 @@ function halamanTerpasang(bayar, konteks) {
 export async function halamanBayar(nomor, konteks) {
   const bayar = await api(`api/pembayaran/${nomor}`);
   if (bayar.jumlah_pengeluaran) return halamanTerpasang(bayar, konteks);
-  const [nota, ongkir, usul] = await Promise.all(
-    [api('api/nota'), api('api/ongkir'), api(`api/pembayaran/${nomor}/usulan`)]);
-  const belum = pengeluaranDari({ nota, ongkir }, (k) => !k.pembayaran_id);
+  const [nota, ongkir, jasa, usul] = await Promise.all(
+    [api('api/nota'), api('api/ongkir'), api('api/jasa'), api(`api/pembayaran/${nomor}/usulan`)]);
+  const belum = pengeluaranDari({ nota, ongkir: [...ongkir, ...jasa] }, (k) => !k.pembayaran_id);
   return halamanCocokkan(bayar, belum, usul, konteks);
 }

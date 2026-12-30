@@ -129,7 +129,7 @@ def lama(pengaturan):
 
 
 def periksa_hasil(pengaturan, byte, sebelum):
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan) == sebelum
     assert pasangan(pengaturan) == {1: 1}
     assert jalur_foto(pengaturan) == list(BARU.values())
@@ -212,7 +212,7 @@ def test_terputus_setelah_commit_foto_lama_dibersihkan_berikutnya(
     monkeypatch.setattr(migrasi, "bersihkan_foto_datar", putus)
     with pytest.raises(KeyboardInterrupt):
         buat_app(pengaturan)
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     monkeypatch.undo()
 
     buat_app(pengaturan)
@@ -228,7 +228,7 @@ def test_foto_hilang_dicatat_dan_aplikasi_tetap_jalan(pengaturan, lama, caplog):
         aplikasi = buat_app(pengaturan)
 
     assert DATAR["nota2"] in caplog.text
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan) == sebelum
     assert jalur_foto(pengaturan)[:3] == [BARU["nota1"], DATAR["nota2"], BARU["nota3"]]
     klien = TestClient(aplikasi, base_url="http://127.0.0.1:8090")
@@ -269,4 +269,4 @@ def test_nomor_pembelian_yang_pernah_dihapus_tidak_dipakai_ulang(pengaturan, lam
 def test_database_baru_langsung_versi_2(pengaturan):
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]

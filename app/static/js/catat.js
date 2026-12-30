@@ -37,6 +37,7 @@ export const lembarKamuBayar = (pemasok) => lembar({
   arti: 'Uang yang keluar dari kamu.',
   pilihan: [
     ['#/unggah/ongkir', 'Ongkir'],
+    ['#/unggah/jasa', 'Jasa'],
     ...pilihanDeposit(pemasok, 'keluar', 'Deposit ke'),
     ...(pemasok.length ? [['#/deposit', 'Supplier baru']] : []),
   ],

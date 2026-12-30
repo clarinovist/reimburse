@@ -9,6 +9,10 @@ export const rupiah = (angka) => (angka === null ? 'Belum diisi' : `Rp${ribuan(a
 
 export const namaToko = (toko) => toko || 'Tanpa nama toko';
 
+// Judul dan halaman pengeluaran tanpa nota: ongkir atau jasa.
+export const judulLepas = (k) => (k.jenis === 'jasa' ? k.nama || 'Jasa' : 'Ongkir');
+export const halamanLepas = (k) => `#/${k.jenis === 'jasa' ? 'jasa' : 'ongkir'}/${k.id}`;
+
 export const namaBarang = (nota) => nota.rincian.map((b) => b.nama).filter(Boolean).join(', ');
 
 export const jumlahkan = (daftar) => daftar.reduce((jumlah, k) => jumlah + (k.nominal ?? 0), 0);

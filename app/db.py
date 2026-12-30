@@ -31,12 +31,12 @@ CREATE TABLE IF NOT EXISTS {nama} (
 )
 """
 
-# nota_id kosong hanya untuk ongkir yang berdiri sendiri.
+# nota_id kosong hanya untuk ongkir yang berdiri sendiri dan untuk jasa.
 TABEL_PENGELUARAN = """
 CREATE TABLE IF NOT EXISTS {nama} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nota_id INTEGER REFERENCES nota (id) ON DELETE CASCADE,
-    jenis TEXT NOT NULL CHECK (jenis IN ('bayar', 'ongkir')),
+    jenis TEXT NOT NULL CHECK (jenis IN ('bayar', 'ongkir', 'jasa')),
     urutan INTEGER NOT NULL,
     cara TEXT NOT NULL CHECK (cara IN ('transfer', 'tunai')),
     otomatis INTEGER NOT NULL DEFAULT 0 CHECK (otomatis IN (0, 1)),
@@ -49,11 +49,14 @@ CREATE TABLE IF NOT EXISTS {nama} (
     pembayaran_id INTEGER REFERENCES pembayaran (id),
     dibuat TEXT NOT NULL,
     catatan TEXT NOT NULL DEFAULT '',
+    nama TEXT NOT NULL DEFAULT '',
     UNIQUE (nota_id, jenis, urutan),
-    CHECK (nota_id IS NOT NULL OR jenis = 'ongkir'),
+    CHECK (nota_id IS NOT NULL OR jenis IN ('ongkir', 'jasa')),
+    CHECK (jenis <> 'jasa' OR nota_id IS NULL),
     CHECK ((foto IS NULL) = (cara = 'tunai')),
     CHECK ((foto IS NULL) = (sha256 IS NULL)),
-    CHECK (jenis = 'ongkir' OR cara = 'transfer' OR otomatis = 1),
+    CHECK (jenis IN ('ongkir', 'jasa') OR cara = 'transfer' OR otomatis = 1),
+    CHECK (jenis <> 'jasa' OR diperiksa = 0 OR nama <> ''),
     CHECK (otomatis = 0 OR (jenis = 'bayar' AND cara = 'tunai' AND urutan = 0)),
     CHECK (diperiksa = 0 OR (nominal IS NOT NULL AND nominal > 0 AND tanggal IS NOT NULL)),
     CHECK (pembayaran_id IS NULL OR (diperiksa = 1 AND nominal > 0))

@@ -1,7 +1,8 @@
 # Reimburse
 
 Mencatat nota yang ditalangi dan menandai mana yang sudah direimburse. Ongkir bisa dicatat dengan
-atau tanpa nota. Semua talangan milik satu orang. Berjalan di komputer sendiri (mode `lokal`, bawaan) atau di server di samping
+atau tanpa nota. Jasa (mis. jasa pilah) dicatat sebagai talangan tersendiri lewat "Kamu bayar" lalu
+"Jasa", dan ditagihkan seperti ongkir. Semua talangan milik satu orang. Berjalan di komputer sendiri (mode `lokal`, bawaan) atau di server di samping
 Shelly (mode `server`).
 
 ## Menjalankan
@@ -56,8 +57,8 @@ cp -R data ~/cadangan-reimburse-$(date +%Y-%m-%d)
 
 Untuk memulihkan, hentikan aplikasi dan kembalikan folder itu sebagai `data/`.
 
-Saat database lama pertama kali dibuka oleh versi yang mendukung deposit, isinya disalin dulu ke
-`data/reimburse.sebelum-v2.sqlite3`. Kembali ke versi aplikasi lama berarti memulihkan salinan itu;
+Saat database lama pertama kali dibuka oleh versi yang mendukung jasa, isinya disalin dulu ke
+`data/reimburse.sebelum-v3.sqlite3`. Kembali ke versi aplikasi lama berarti memulihkan salinan itu;
 catatan sesudahnya tidak ikut.
 
 ## Pasang di server bersama Shelly

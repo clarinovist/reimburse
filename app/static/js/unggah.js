@@ -3,7 +3,7 @@ import { bersihkan, butirUntuk, cobaLagi, dengar, tambah } from './antrean.js';
 import { el, kepalaHalaman } from './dom.js';
 import { pilihTab } from './beranda.js';
 import { api } from './api.js';
-import { ongkirTunai } from './pengeluaran.js';
+import { ajakanTunai, ongkirTunai } from './pengeluaran.js';
 
 const FORMAT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
 const BELUM_BERES = ['menunggu', 'mengunggah', 'membaca'];
@@ -11,6 +11,7 @@ const BELUM_BERES = ['menunggu', 'mengunggah', 'membaca'];
 const PEMAKAI = {
   pembayaran: ['bayar', (id) => `Reimburse ${id}`],
   ongkir_lepas: ['ongkir', () => 'ongkir tanpa nota'],
+  jasa: ['jasa', () => 'catatan jasa'],
   deposit: ['pemasok', () => 'deposit supplier'],
 };
 const pemakaiFoto = ({ dipakai }) => PEMAKAI[dipakai] ?? ['nota', (id) => `Pembelian ${id}`];
@@ -168,6 +169,17 @@ function opsiOngkir(konteks) {
   };
 }
 
+function opsiJasa(konteks) {
+  return {
+    kunci: 'jasa', jalur: 'api/jasa', jenis: 'jasa', banyak: false,
+    judul: 'Unggah bukti jasa', untuk: 'Transfer dari kamu untuk jasa, tanpa nota',
+    tarik: 'Tarik fotonya ke sini', petunjuk: 'Nominal, tanggal, dan penerimanya dibaca otomatis.',
+    tambahan: ajakanTunai('Isi jasa tunai', () => konteks.buka('#/jasa/baru')),
+    kaki: () => [tombolKaki('Batal', () => konteks.buka('#/'))],
+    selesai: selesaiKe('jasa', konteks),
+  };
+}
+
 const DEPOSIT = {
   masuk: ['Unggah bukti dari kakak', 'Kakak ke kamu'],
   keluar: ['Unggah bukti ke supplier', 'Kamu ke supplier'],
@@ -191,6 +203,7 @@ const PILIHAN = {
   nota: (_, konteks) => opsiNota(konteks),
   reimburse: (_, konteks) => opsiReimburse(konteks),
   ongkir: (_, konteks) => opsiOngkir(konteks),
+  jasa: (_, konteks) => opsiJasa(konteks),
   deposit: opsiDeposit,
 };
 

@@ -25,7 +25,8 @@ const { dom, perangkat, tunggu } = await import(DOM);
 // Kunci "METODE jalur" menang atas "jalur"; nilainya boleh Promise untuk jawaban yang lambat.
 const jawaban = { 'api/saya': [401, { pesan: 'Belum masuk.' }],
   'api/ringkasan': [200, { total_belum: 1000, jumlah_belum: 1, jumlah_perlu_dicek: 0 }],
-  'api/nota': [200, []], 'api/pembayaran': [200, []], 'api/ongkir': [200, []], 'api/pemasok': [200, []] };
+  'api/nota': [200, []], 'api/pembayaran': [200, []], 'api/ongkir': [200, []], 'api/jasa': [200, []],
+  'api/pemasok': [200, []] };
 const pindah = [];
 const permintaan = [];
 let alamat = '';

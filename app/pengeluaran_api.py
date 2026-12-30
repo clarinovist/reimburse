@@ -1,4 +1,7 @@
-"""API bukti bayar dan ongkir: unggah, ongkir tunai, simpan hasil periksa, hapus, foto."""
+"""API bukti bayar dan ongkir: unggah, ongkir tunai, simpan hasil periksa, hapus, foto.
+
+Simpan, hapus, dan foto juga dipakai jasa.
+"""
 
 import sqlite3
 from pathlib import Path
@@ -18,11 +21,13 @@ from app.waktu import sekarang
 
 router = APIRouter()
 
+MAKS_NAMA_JASA = 100
+
 
 class IsiPengeluaran(BaseModel):
     """Menyimpan butuh nominal dan tanggal; penerima boleh kosong.
 
-    `catatan` yang tidak dikirim berarti catatan lama dipertahankan.
+    `catatan` dan `nama` yang tidak dikirim berarti isian lama dipertahankan.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
@@ -31,6 +36,7 @@ class IsiPengeluaran(BaseModel):
     tanggal: str
     penerima: str = Field("", max_length=MAKS_PENERIMA)
     catatan: str | None = Field(None, max_length=MAKS_CATATAN)
+    nama: str | None = Field(None, max_length=MAKS_NAMA_JASA)
 
     @field_validator("tanggal")
     @classmethod
@@ -38,6 +44,16 @@ class IsiPengeluaran(BaseModel):
         if tanggal_sah(nilai) is None:
             raise ValueError("tanggal tidak valid")
         return nilai
+
+
+def nama_tersimpan(jenis: str, nama: str | None, lama: str = "") -> str:
+    """Hanya jasa yang bernama, dan jasa wajib bernama."""
+    if jenis != "jasa":
+        return lama
+    hasil = lama if nama is None else nama
+    if not hasil:
+        raise GalatAplikasi(422, "Isi nama jasa dulu.")
+    return hasil
 
 
 def _tolak_ongkir_terisi(kon: sqlite3.Connection, nota_id: int) -> None:
@@ -113,7 +129,7 @@ def tambah_tunai(berkas_db: Path, nota_id: int, isi: IsiPengeluaran,
 
 
 def _induk(kon: sqlite3.Connection, nota_id: int | None, nomor: int) -> dict:
-    """Balasan sesudah mengubah: notanya, atau butir ongkir bila tanpa nota."""
+    """Balasan sesudah mengubah: notanya, atau butirnya bila tanpa nota."""
     if nota_id is None:
         return pengeluaran.ambil_lepas(kon, nomor)
     return nota.ambil(kon, nota_id)
@@ -123,10 +139,11 @@ def simpan(berkas_db: Path, nomor: int, isi: IsiPengeluaran,
            akun: str = AKUN_LOKAL) -> dict:
     with db.transaksi(berkas_db) as kon:
         ada = pengeluaran.cari_terbuka(kon, nomor)
+        nama = nama_tersimpan(ada["jenis"], isi.nama, ada["nama"])
         kon.execute(
             "UPDATE pengeluaran SET nominal = ?, tanggal = ?, penerima = ?, "
-            "catatan = COALESCE(?, catatan), diperiksa = 1 WHERE id = ?",
-            (isi.nominal, isi.tanggal, isi.penerima, isi.catatan, nomor))
+            "catatan = COALESCE(?, catatan), nama = ?, diperiksa = 1 WHERE id = ?",
+            (isi.nominal, isi.tanggal, isi.penerima, isi.catatan, nama, nomor))
         jejak.catat(kon, akun, "ubah", ada["jenis"], nomor, nota_id=ada["nota_id"])
         return _induk(kon, ada["nota_id"], nomor)
 
@@ -161,7 +178,7 @@ def simpan_pengeluaran(permintaan: Request, nomor: NomorJalur,
 
 @router.delete("/api/pengeluaran/{nomor}")
 def hapus_pengeluaran(permintaan: Request, nomor: NomorJalur) -> dict:
-    """Balasan: notanya, atau butir ongkir yang baru dihapus bila tanpa nota."""
+    """Balasan: notanya, atau butir yang baru dihapus bila tanpa nota."""
     pengaturan, akun = permintaan.app.state.pengaturan, pelaku(permintaan)
     terhapus = []
 

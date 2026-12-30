@@ -5,8 +5,8 @@ import { ajakanPasang } from './pasang.js';
 import { lembarKakakBayar, lembarKamuBayar } from './catat.js';
 import { daftarSaldo, kartuPegang } from './saldo.js';
 import {
-  kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
-  sudahDibayar, tanggalPendek,
+  halamanLepas, judulLepas, kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian,
+  ongkirNota, ribuan, rupiah, sudahDibayar, tanggalPendek,
 } from './format.js';
 
 const TAB = [['belum', 'Belum'], ['perlu_dicek', 'Perlu dicek'], ['sudah', 'Sudah'], ['bayar', 'Reimburse']];
@@ -84,12 +84,12 @@ function barisNota(nota) {
     el('td', { class: 'angka' }, rupiah(nota.belum_diganti)));
 }
 
-// Ongkir tanpa nota di tabel yang sama dengan pembelian.
+// Ongkir tanpa nota dan jasa di tabel yang sama dengan pembelian.
 function barisOngkir(k) {
   const sudah = k.status === 'sudah' ? tanggalPendek(k.tanggal_reimburse) : 'Belum';
   const rinci = [k.penerima, k.catatan].filter(Boolean).join(', ');
   return el('tr', {},
-    selNama(`#/ongkir/${k.id}`, 'Ongkir',
+    selNama(halamanLepas(k), judulLepas(k),
       el('span', { class: 'barang' }, `${rinci ? `${rinci}, ` : ''}tanpa nota`),
       el('span', { class: 'barang hanya-hp' }, tanggalPendek(k.tanggal)),
       k.status === 'perlu_dicek' ? el('span', { class: 'tanda' }, 'Belum diperiksa') : null),
@@ -155,8 +155,11 @@ function tabAwal(butir) {
 }
 
 export async function halamanBeranda() {
-  const [ringkasan, nota, bayar, ongkir, pemasok] = await Promise.all(
-    ['api/ringkasan', 'api/nota', 'api/pembayaran', 'api/ongkir', 'api/pemasok'].map((jalur) => api(jalur)));
+  const [ringkasan, nota, bayar, angkut, jasa, pemasok] = await Promise.all(
+    ['api/ringkasan', 'api/nota', 'api/pembayaran', 'api/ongkir', 'api/jasa', 'api/pemasok']
+      .map((jalur) => api(jalur)));
+  // Semua yang tanpa nota diperlakukan sama di daftar.
+  const ongkir = [...angkut, ...jasa];
   const butir = gabungDaftar({ nota, ongkir });
   if (!tab) tab = tabAwal(butir);
   const lembar = [lembarKamuBayar(pemasok), lembarKakakBayar(pemasok)];
