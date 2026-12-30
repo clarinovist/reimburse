@@ -13,7 +13,7 @@ import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import (akses, cadangan, deposit_api, migrasi, nota, ongkir, pemasok,
+from app import (akses, cadangan, deposit_api, jasa, migrasi, nota, ongkir, pemasok,
                  pembayaran, pengeluaran_api, potong, r2, surat_jalan, unggah)
 from app.config import ALAMAT_IKAT, PORT, Pengaturan, muat_pengaturan
 from app.galat import pasang_penangan
@@ -71,7 +71,7 @@ def buat_app(pengaturan: Pengaturan | None = None,
     # Ditambahkan terakhir supaya paling luar: penolakan pun mendapat header.
     app.middleware("http")(pasang_header)
     # `unggah` terakhir: rute fotonya paling umum.
-    for modul in (akses, nota, pengeluaran_api, ongkir, surat_jalan, pembayaran,
+    for modul in (akses, nota, pengeluaran_api, ongkir, jasa, surat_jalan, pembayaran,
                   pemasok, potong, deposit_api, unggah):
         app.include_router(modul.router)
     app.mount("/", StaticFiles(directory=FOLDER_STATIS, html=True), name="statis")

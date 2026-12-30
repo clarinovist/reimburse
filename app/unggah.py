@@ -31,7 +31,8 @@ PESAN_AI_GAGAL = "Foto tersimpan, tetapi belum bisa dibaca otomatis. Isi manual.
 # Surat jalan dikecualikan: satu surat jalan bisa untuk beberapa pembelian.
 _PEMAKAI = (
     "SELECT 'nota' AS dipakai, id, NULL AS nama FROM nota WHERE sha256 = ?1 "
-    "UNION ALL SELECT CASE WHEN nota_id IS NULL THEN 'ongkir_lepas' ELSE jenis END, "
+    "UNION ALL SELECT CASE WHEN jenis = 'jasa' THEN jenis "
+    "WHEN nota_id IS NULL THEN 'ongkir_lepas' ELSE jenis END, "
     "COALESCE(nota_id, id), NULL FROM pengeluaran WHERE sha256 = ?1 "
     "UNION ALL SELECT 'pembayaran', id, NULL FROM pembayaran WHERE sha256 = ?1 "
     "UNION ALL SELECT 'deposit', s.id, s.nama FROM uang_deposit u "
@@ -39,13 +40,15 @@ _PEMAKAI = (
 )
 _SEBUTAN = {"nota": "nota", "bayar": "bukti bayar", "ongkir": "ongkir",
             "pembayaran": "bukti reimburse", "ongkir_lepas": "ongkir",
-            "deposit": "bukti deposit"}
+            "deposit": "bukti deposit", "jasa": "jasa"}
 
 
 def _tempat(ada: sqlite3.Row) -> str:
     """Kelanjutan kalimat "Foto ini sudah dipakai sebagai ..."."""
     if ada["dipakai"] == "ongkir_lepas":
         return f"tanpa nota nomor {ada['id']}"
+    if ada["dipakai"] == "jasa":
+        return f"nomor {ada['id']}"
     if ada["dipakai"] == "deposit":
         return f"di supplier {ada['nama']}"
     induk = "Reimburse" if ada["dipakai"] == "pembayaran" else "Pembelian"

@@ -34,6 +34,11 @@ def jalur_ongkir(nomor: int) -> str:
     return f"ongkir/{nomor:04d}/bukti.jpg"
 
 
+def jalur_jasa(nomor: int) -> str:
+    """Jasa; nomornya nomor pengeluaran."""
+    return f"jasa/{nomor:04d}/bukti.jpg"
+
+
 def jalur_deposit(nomor: int) -> str:
     return f"deposit/{nomor:04d}/bukti.jpg"
 

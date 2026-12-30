@@ -5,8 +5,8 @@ import { ajakanPasang } from './pasang.js';
 import { lembarKakakBayar, lembarKamuBayar } from './catat.js';
 import { daftarSaldo, kartuPegang } from './saldo.js';
 import {
-  kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
-  sebagianDiganti, sudahDibayar, tanggalPendek,
+  halamanLepas, judulLepas, kalimatTerpakai, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian,
+  ongkirNota, ribuan, rupiah, sebagianDiganti, sudahDibayar, tanggalPendek,
 } from './format.js';
 
 const TAB = [['belum', 'Belum'], ['perlu_dicek', 'Perlu dicek'], ['sudah', 'Sudah'], ['bayar', 'Reimburse']];
@@ -28,7 +28,7 @@ const judulHalaman = (lembar) => el('div', { class: 'judul-baris' },
 
 function keteranganAngka(menunggu, talangan) {
   const bagian = [
-    menunggu ? `${menunggu} pembayaran, sudah termasuk ongkir` : null,
+    menunggu ? `${menunggu} pembayaran, sudah termasuk ongkir dan jasa` : null,
     talangan > 0 ? `Termasuk talangan deposit ${rupiah(talangan)}` : null,
   ].filter(Boolean);
   return bagian.join('. ') || 'Tidak ada yang menunggu diganti';
@@ -84,35 +84,35 @@ function barisNota(nota) {
     el('td', { class: 'angka' }, rupiah(nota.belum_diganti)));
 }
 
-function kapanOngkir(k) {
+function kapanLepas(k) {
   if (k.status === 'sudah') return tanggalPendek(k.tanggal_reimburse);
   return sebagianDiganti(k) ? 'Sebagian' : 'Belum';
 }
 
-// Ongkir tanpa nota di tabel yang sama dengan pembelian.
-function barisOngkir(k) {
+// Ongkir tanpa nota dan jasa di tabel yang sama dengan pembelian.
+function barisLepas(k) {
   const tanggalHp = [tanggalPendek(k.tanggal), sebagianDiganti(k) ? 'reimburse sebagian' : null];
   const rinci = [k.penerima, k.catatan].filter(Boolean).join(', ');
   return el('tr', {},
-    selNama(`#/ongkir/${k.id}`, 'Ongkir',
+    selNama(halamanLepas(k), judulLepas(k),
       el('span', { class: 'barang' }, `${rinci ? `${rinci}, ` : ''}tanpa nota`),
       el('span', { class: 'barang hanya-hp' }, tanggalHp.filter(Boolean).join(', ')),
       k.status === 'perlu_dicek' ? el('span', { class: 'tanda' }, 'Belum diperiksa') : null),
     el('td', { class: 'lain' }, tanggalPendek(k.tanggal, 'Belum diisi')),
-    el('td', { class: 'lain' }, kapanOngkir(k)),
+    el('td', { class: 'lain' }, kapanLepas(k)),
     el('td', { class: 'lain kanan' }, k.nominal === null ? '-' : ribuan(k.nominal)),
     el('td', { class: 'angka' }, rupiah(k.belum_diganti)));
 }
 
-// Pembelian dan ongkir satu urutan tanggal; yang belum bertanggal di atas.
+// Pembelian, ongkir, dan jasa satu urutan tanggal; yang belum bertanggal di atas.
 const gabungDaftar = ({ nota, ongkir }) => [
   ...nota.map((n) => ({ status: n.status, tanggal: n.tanggal, baris: () => barisNota(n) })),
-  ...ongkir.map((k) => ({ status: k.status, tanggal: k.tanggal, baris: () => barisOngkir(k) })),
+  ...ongkir.map((k) => ({ status: k.status, tanggal: k.tanggal, baris: () => barisLepas(k) })),
 ].sort((a, b) => (a.tanggal ?? '').localeCompare(b.tanggal ?? ''));
 
 function barisBayar(bayar) {
   const status = bayar.jumlah_pengeluaran
-    ? `${bayar.jumlah_pengeluaran} pembayaran. ${kalimatSelisih(bayar.selisih)}`
+    ? `${bayar.jumlah_pengeluaran} pembayaran. ${kalimatTerpakai(bayar.selisih)}`
     : 'Belum dicocokkan';
   return el('tr', {},
     selNama(`#/bayar/${bayar.id}`, bayar.catatan || 'Bukti reimburse',
@@ -160,8 +160,11 @@ function tabAwal(butir) {
 }
 
 export async function halamanBeranda() {
-  const [ringkasan, nota, bayar, ongkir, pemasok] = await Promise.all(
-    ['api/ringkasan', 'api/nota', 'api/pembayaran', 'api/ongkir', 'api/pemasok'].map((jalur) => api(jalur)));
+  const [ringkasan, nota, bayar, angkut, jasa, pemasok] = await Promise.all(
+    ['api/ringkasan', 'api/nota', 'api/pembayaran', 'api/ongkir', 'api/jasa', 'api/pemasok']
+      .map((jalur) => api(jalur)));
+  // Semua yang tanpa nota diperlakukan sama di daftar.
+  const ongkir = [...angkut, ...jasa];
   const butir = gabungDaftar({ nota, ongkir });
   if (!tab) tab = tabAwal(butir);
   const lembar = [lembarKamuBayar(pemasok), lembarKakakBayar(pemasok)];

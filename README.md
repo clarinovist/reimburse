@@ -1,7 +1,8 @@
 # Reimburse
 
 Mencatat nota yang ditalangi dan menandai mana yang sudah direimburse. Ongkir bisa dicatat dengan
-atau tanpa nota. Semua talangan milik satu orang. Berjalan di komputer sendiri (mode `lokal`, bawaan) atau di server di samping
+atau tanpa nota. Jasa (mis. jasa pilah) dicatat sebagai talangan tersendiri lewat "Kamu bayar" lalu
+"Jasa", dan ditagihkan seperti ongkir. Semua talangan milik satu orang. Berjalan di komputer sendiri (mode `lokal`, bawaan) atau di server di samping
 Shelly (mode `server`).
 
 ## Menjalankan

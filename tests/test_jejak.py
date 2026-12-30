@@ -86,6 +86,8 @@ def test_semua_rute_pengubah_tercakup_skenario_di_atas(server):
         ("POST", "/api/pembayaran/{nomor}/batal"),
         # Skenarionya di test_ongkir.py, test_deposit.py, dan test_potong.py.
         ("POST", "/api/ongkir"), ("POST", "/api/ongkir/tunai"),
+        # Skenarionya di test_jasa.py.
+        ("POST", "/api/jasa"), ("POST", "/api/jasa/tunai"),
         ("POST", "/api/pemasok"), ("PUT", "/api/pemasok/{nomor}"),
         ("POST", "/api/pemasok/{nomor}/deposit"),
         ("PUT", "/api/deposit/{nomor}"), ("DELETE", "/api/deposit/{nomor}"),

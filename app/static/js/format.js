@@ -9,6 +9,10 @@ export const rupiah = (angka) => (angka === null ? 'Belum diisi' : `Rp${ribuan(a
 
 export const namaToko = (toko) => toko || 'Tanpa nama toko';
 
+// Judul dan halaman pengeluaran tanpa nota: ongkir atau jasa.
+export const judulLepas = (k) => (k.jenis === 'jasa' ? k.nama || 'Jasa' : 'Ongkir');
+export const halamanLepas = (k) => `#/${k.jenis === 'jasa' ? 'jasa' : 'ongkir'}/${k.id}`;
+
 export const namaBarang = (nota) => nota.rincian.map((b) => b.nama).filter(Boolean).join(', ');
 
 export const jumlahkan = (daftar) => daftar.reduce((jumlah, k) => jumlah + (k.nominal ?? 0), 0);
@@ -63,6 +67,9 @@ export function kalimatSelisih(selisih) {
   if (selisih === 0) return 'Pas dengan nominal transfer';
   return selisih > 0 ? `Transfer lebih ${rupiah(selisih)}` : `Transfer kurang ${rupiah(-selisih)}`;
 }
+
+// Untuk transfer yang sudah dipasang: bisa saja ada yang baru tertutup sebagian.
+export const kalimatTerpakai = (selisih) => (selisih === 0 ? 'Uangnya terpakai semua' : kalimatSelisih(selisih));
 
 export function tanggalPendek(teks, kosong = 'Tanpa tanggal') {
   if (!teks) return kosong;

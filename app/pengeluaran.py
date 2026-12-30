@@ -1,4 +1,4 @@
-"""Data pengeluaran (bukti bayar dan ongkir, dengan atau tanpa nota) serta surat jalan."""
+"""Data pengeluaran (bukti bayar, ongkir, dan jasa) serta surat jalan."""
 
 import sqlite3
 from collections.abc import Sequence
@@ -9,7 +9,7 @@ from app.uang import PENGELUARAN
 from app.waktu import sekarang
 
 Jenis = Literal["bayar", "ongkir"]
-SEBUTAN = {"bayar": "Bukti bayar", "ongkir": "Ongkir"}
+SEBUTAN = {"bayar": "Bukti bayar", "ongkir": "Ongkir", "jasa": "Jasa"}
 _KOLOM = ("id", "nota_id", "jenis", "urutan", "cara", "nominal", "tanggal",
           "penerima", "sudah_diganti", "belum_diganti", "tanggal_reimburse")
 # Terkunci begitu diganti, walau baru sebagian.
@@ -59,17 +59,17 @@ def _status_lepas(r: sqlite3.Row) -> str:
 
 
 def _muat_lepas(kon: sqlite3.Connection, syarat: str, nilai: tuple = ()) -> list[dict]:
-    """Ongkir tanpa nota. `syarat` hanya potongan SQL tetap dari modul ini."""
+    """Ongkir tanpa nota dan jasa. `syarat` hanya potongan SQL tetap dari modul ini."""
     semua = kon.execute(
         f"SELECT * FROM {PENGELUARAN} WHERE nota_id IS NULL AND {syarat} "
         "ORDER BY tanggal IS NULL, tanggal, id", nilai).fetchall()
     penggantian = _muat_penggantian(kon, [r["id"] for r in semua])
-    return [{**_ke_dict(r, penggantian[r["id"]]), "catatan": r["catatan"],
-             "status": _status_lepas(r)} for r in semua]
+    return [{**_ke_dict(r, penggantian[r["id"]]), "nama": r["nama"],
+             "catatan": r["catatan"], "status": _status_lepas(r)} for r in semua]
 
 
-def daftar_lepas(kon: sqlite3.Connection) -> list[dict]:
-    return _muat_lepas(kon, "1")
+def daftar_lepas(kon: sqlite3.Connection, jenis: str) -> list[dict]:
+    return _muat_lepas(kon, "jenis = ?", (jenis,))
 
 
 def lepas_milik(kon: sqlite3.Connection, pembayaran_id: int) -> list[dict]:
@@ -78,10 +78,11 @@ def lepas_milik(kon: sqlite3.Connection, pembayaran_id: int) -> list[dict]:
         (pembayaran_id,))
 
 
-def ambil_lepas(kon: sqlite3.Connection, nomor: int) -> dict:
-    hasil = _muat_lepas(kon, "id = ?", (nomor,))
+def ambil_lepas(kon: sqlite3.Connection, nomor: int, jenis: str | None = None) -> dict:
+    """`jenis` None: ongkir maupun jasa."""
+    hasil = _muat_lepas(kon, "id = ?1 AND (?2 IS NULL OR jenis = ?2)", (nomor, jenis))
     if not hasil:
-        raise tidak_ditemukan("Ongkir")
+        raise tidak_ditemukan(SEBUTAN.get(jenis, "Pengeluaran"))
     return hasil[0]
 
 

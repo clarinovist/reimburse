@@ -14,8 +14,8 @@ from app import db, pengeluaran_api
 from app.baca import DraftBayar
 
 KUNCI = {"id", "nota_id", "jenis", "urutan", "cara", "nominal", "tanggal", "penerima",
-         "sudah_diganti", "belum_diganti", "penggantian", "tanggal_reimburse", "otomatis", "diperiksa", "layak",
-         "ada_foto", "catatan", "status"}
+         "sudah_diganti", "belum_diganti", "penggantian", "tanggal_reimburse", "otomatis",
+         "diperiksa", "layak", "ada_foto", "catatan", "status", "nama"}
 
 
 def satu(klien, nomor) -> dict:

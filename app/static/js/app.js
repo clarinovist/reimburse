@@ -9,6 +9,7 @@ import { halamanNota } from './nota.js';
 import { halamanBayar } from './bayar.js';
 import { halamanUnggah, statusButir } from './unggah.js';
 import { halamanOngkir } from './ongkir.js';
+import { halamanJasa } from './jasa.js';
 import { halamanDaftarPemasok, halamanPemasok } from './pemasok.js';
 import { halamanUang } from './deposit.js';
 
@@ -34,7 +35,7 @@ export const konteks = {
     if (galat.status === 401 || galat.isi?.tanpa_akses) return;
     konteks.pesan(pesanGalat(galat), true);
   },
-  diBeranda: () => !/^#\/(deposit$|(nota|bayar|unggah|ongkir|pemasok|uang)\/)/.test(location.hash),
+  diBeranda: () => !/^#\/(deposit$|(nota|bayar|unggah|ongkir|jasa|pemasok|uang)\/)/.test(location.hash),
   // Pesan ikut dibawa karena pindah halaman menghapus pesan lama.
   buka(tujuan, teks = '', gagal = false) {
     if ((location.hash || '#/') === tujuan) {
@@ -58,6 +59,7 @@ const RUTE = {
   bayar: (nomor) => halamanBayar(Number(nomor), konteks),
   unggah: (apa, rincian) => halamanUnggah(apa, konteks, rincian),
   ongkir: (nomor) => halamanOngkir(nomor, konteks),
+  jasa: (nomor) => halamanJasa(nomor, konteks),
   deposit: () => halamanDaftarPemasok(konteks),
   pemasok: (nomor) => halamanPemasok(Number(nomor), konteks),
   uang: (nomor) => halamanUang(Number(nomor), konteks),

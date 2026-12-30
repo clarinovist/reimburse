@@ -3,8 +3,8 @@ import { api, kirim, sesiKini } from './api.js';
 import { bidang, el, kepalaHalaman } from './dom.js';
 import { pilihTab } from './beranda.js';
 import {
-  belumTertutup, kalimatSelisih, namaKeluar, namaToko, nomorPembelian, ribuan, rupiah, sebagianDiganti,
-  tanggalPendek, uraiRupiah,
+  belumTertutup, halamanLepas, judulLepas, kalimatSelisih, kalimatTerpakai, namaKeluar, namaToko, nomorPembelian,
+  ribuan, rupiah, sebagianDiganti, tanggalPendek, uraiRupiah,
 } from './format.js';
 import { alokasikan } from './hitung.js';
 
@@ -20,8 +20,8 @@ const kerangka = (kiri, kanan) => el('div', {},
     el('section', { class: 'panel panel-bukti' }, kiri),
     el('section', { class: 'isian' }, el('div', { class: 'panel kartu' }, kanan))));
 
-// Semua pengeluaran yang cocok dengan `saring`, beserta notanya (null untuk ongkir tanpa nota),
-// urut dari yang tertua.
+// Semua pengeluaran yang cocok dengan `saring`, beserta notanya (null untuk ongkir tanpa nota dan
+// jasa), urut dari yang tertua.
 function pengeluaranDari({ nota, ongkir }, saring) {
   const semua = [
     ...nota.flatMap((n) => n.pengeluaran.filter(saring).map((k) => ({ ...k, nota: n }))),
@@ -31,10 +31,10 @@ function pengeluaranDari({ nota, ongkir }, saring) {
   return [...semua].sort((a, b) => kunci(a).localeCompare(kunci(b)) || a.id - b.id);
 }
 
-const tujuanKeluar = (k) => (k.nota ? `#/nota/${k.nota.id}` : `#/ongkir/${k.id}`);
+const tujuanKeluar = (k) => (k.nota ? `#/nota/${k.nota.id}` : halamanLepas(k));
 
 function infoKeluar(k) {
-  const judul = k.nota ? namaToko(k.nota.toko) : 'Ongkir, tanpa nota';
+  const judul = k.nota ? namaToko(k.nota.toko) : `${judulLepas(k)}, tanpa nota`;
   const rinci = k.nota
     ? [nomorPembelian(k.nota), namaKeluar(k), tanggalPendek(k.tanggal)]
     : [k.penerima, k.catatan, tanggalPendek(k.tanggal)];
@@ -154,7 +154,7 @@ const milikTransfer = (nomor) => (k) => k.penggantian.some((g) => g.pembayaran_i
 
 function kalimatSebagian(rinci, nomor) {
   const banyak = pengeluaranDari(rinci, milikTransfer(nomor)).filter(sebagianDiganti).length;
-  return banyak ? ` ${banyak} di antaranya baru sebagian, sisanya tetap ditagih.` : '';
+  return banyak ? ` ${banyak} di antaranya baru sebagian.` : '';
 }
 
 // "Clear" hanya bila transfernya cukup dan semua yang tersangkut sudah beres; selain itu
@@ -302,7 +302,7 @@ function halamanTerpasang(bayar, konteks) {
     .map((k) => barisTerpasang(k, bayar.id));
   const kanan = [
     el('h2', {}, `${bayar.jumlah_pengeluaran} pembayaran sudah diganti`),
-    el('p', {}, `Jumlah yang diganti ${rupiah(bayar.total_terpasang)}. ${kalimatSelisih(bayar.selisih)}.`),
+    el('p', {}, `Jumlah yang diganti ${rupiah(bayar.total_terpasang)}. ${kalimatTerpakai(bayar.selisih)}.`),
     el('div', { class: 'daftar-centang' }, daftar),
     sesiKini().admin ? el('button', {
       type: 'button', class: 'tombol garis',
@@ -315,8 +315,8 @@ function halamanTerpasang(bayar, konteks) {
 export async function halamanBayar(nomor, konteks) {
   const bayar = await api(`api/pembayaran/${nomor}`);
   if (bayar.jumlah_pengeluaran) return halamanTerpasang(bayar, konteks);
-  const [nota, ongkir, usul] = await Promise.all(
-    [api('api/nota'), api('api/ongkir'), api(`api/pembayaran/${nomor}/usulan`)]);
-  const belum = pengeluaranDari({ nota, ongkir }, belumTertutup);
+  const [nota, ongkir, jasa, usul] = await Promise.all(
+    [api('api/nota'), api('api/ongkir'), api('api/jasa'), api(`api/pembayaran/${nomor}/usulan`)]);
+  const belum = pengeluaranDari({ nota, ongkir: [...ongkir, ...jasa] }, belumTertutup);
   return halamanCocokkan(bayar, belum, usul, konteks);
 }

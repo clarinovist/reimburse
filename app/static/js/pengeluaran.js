@@ -5,7 +5,9 @@ import { namaToko, nomorPembelian, ribuan, rupiah, uraiRupiah } from './format.j
 
 export const JUDUL = { bayar: 'Bukti bayar ke toko', ongkir: 'Ongkir' };
 const NAMA = { surat_jalan: 'surat jalan', bayar: 'bukti bayar', ongkir: 'ongkir' };
-const SIAPA = { bayar: 'Penerima (boleh kosong)', ongkir: 'Jasa angkut (boleh kosong)' };
+const SIAPA = {
+  bayar: 'Penerima (boleh kosong)', ongkir: 'Jasa angkut (boleh kosong)', jasa: 'Dibayar ke (boleh kosong)',
+};
 const DIBACA = 'Nominal, tanggal, dan penerimanya dibaca otomatis.';
 const UNGGAH = {
   surat_jalan: ['Unggah surat jalan', '', 'Fotonya disimpan sebagai bukti barang dikirim. Tidak ada yang perlu diisi.'],
@@ -16,10 +18,12 @@ const UNGGAH = {
 const jalurUnggah = (nota, jenis) => (jenis === 'surat_jalan'
   ? `api/nota/${nota.id}/surat-jalan` : `api/nota/${nota.id}/pengeluaran?jenis=${jenis}`);
 
-export function ongkirTunai(aksi) {
+export function ajakanTunai(teks, aksi) {
   return el('div', { class: 'tunai' }, el('p', {}, 'Bayar tunai, jadi tidak ada buktinya?'),
-    el('button', { type: 'button', class: 'tombol garis', onclick: aksi }, 'Isi ongkir tunai'));
+    el('button', { type: 'button', class: 'tombol garis', onclick: aksi }, teks));
 }
+
+export const ongkirTunai = (aksi) => ajakanTunai('Isi ongkir tunai', aksi);
 
 // `aksi`: kembali(), tunai(), selesai(butir).
 export function opsiUnggah(nota, jenis, aksi) {
@@ -60,8 +64,9 @@ export function aturLunas(nota, nilai, selesai, konteks) {
   jalankan(() => kirim('PUT', `api/nota/${nota.id}/lunas`, { anggap_lunas: nilai }), pesan, selesai, konteks);
 }
 
-// Ongkir yang sudah tercatat tidak bisa ditukar caranya; yang baru: Transfer membuka layar unggah.
-export function pilihanCara(item, unggah) {
+// Yang sudah tercatat tidak bisa ditukar caranya; yang baru: Transfer membuka layar unggah.
+// `apa`: 'ongkir' atau 'jasa', untuk kalimatnya.
+export function pilihanCara(item, unggah, apa = 'ongkir') {
   const cara = item?.cara ?? 'tunai';
   const satu = (nilai, teks, aksi) => el('button', {
     type: 'button', class: 'section-button', 'aria-pressed': String(cara === nilai),
@@ -72,13 +77,13 @@ export function pilihanCara(item, unggah) {
     el('div', { class: 'workspace-sections deret-cara', role: 'group', 'aria-label': 'Cara bayar' },
       satu('transfer', 'Transfer', item ? diam : unggah), satu('tunai', 'Tunai', diam)),
     item ? el('p', { class: 'keterangan' }, sesiKini().admin
-      ? 'Untuk mengganti cara, hapus dulu ongkirnya.'
-      : 'Untuk mengganti cara, minta admin menghapus ongkirnya dulu.') : null);
+      ? `Untuk mengganti cara, hapus dulu ${apa}nya.`
+      : `Untuk mengganti cara, minta admin menghapus ${apa}nya dulu.`) : null);
 }
 
-export function catatanFoto(item) {
+export function catatanFoto(item, apa = 'ongkir') {
   if (!item?.ada_foto) {
-    return el('p', { class: 'peringatan' }, 'Tidak ada bukti transfer ongkir. Isi sendiri nominal dan tanggalnya.');
+    return el('p', { class: 'peringatan' }, `Tidak ada bukti transfer ${apa}. Isi sendiri nominal dan tanggalnya.`);
   }
   if (item.diperiksa) return null;
   return item.nominal || item.tanggal

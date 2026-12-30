@@ -156,7 +156,7 @@ hasil.selesai = teks();
         lain={"POST api/pembayaran/4/pasang": terpasang})["selesai"]
 
     assert "2 pembayaran sudah diganti kakak" in hasil
-    assert "1 di antaranya baru sebagian, sisanya tetap ditagih." in hasil
+    assert "1 di antaranya baru sebagian." in hasil
     assert "Clear" not in hasil
 
 
