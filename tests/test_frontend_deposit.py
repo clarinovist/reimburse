@@ -165,8 +165,8 @@ hasil.kirim = pengubah();
 @PERLU_NODE
 def test_tidak_ada_tombol_potong_bila_sudah_ditutup_bukti_bayar():
     bukti = {"id": 4, "jenis": "bayar", "urutan": 1, "cara": "transfer", "nominal": 5000000,
-             "tanggal": "2026-12-10", "penerima": "", "pembayaran_id": None,
-             "tanggal_reimburse": None, "otomatis": False, "diperiksa": True,
+             "tanggal": "2026-12-10", "penerima": "", "sudah_diganti": 0, "penggantian": [],
+             "belum_diganti": 5000000, "tanggal_reimburse": None, "otomatis": False, "diperiksa": True,
              "layak": True, "ada_foto": True}
     lunas = nota(pengeluaran=[bukti], dibayar=5000000, sisa=0, lunas=True, belum_diganti=5000000)
 

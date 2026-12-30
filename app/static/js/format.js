@@ -13,6 +13,19 @@ export const namaBarang = (nota) => nota.rincian.map((b) => b.nama).filter(Boole
 
 export const jumlahkan = (daftar) => daftar.reduce((jumlah, k) => jumlah + (k.nominal ?? 0), 0);
 
+// Sudah diganti walau baru sebagian: terkunci.
+export const adaPenggantian = (k) => k.sudah_diganti > 0;
+
+// Belum tertutup penuh, termasuk yang belum bernominal.
+export const belumTertutup = (k) => k.nominal === null || k.sudah_diganti < k.nominal;
+
+export const sebagianDiganti = (k) => adaPenggantian(k) && belumTertutup(k);
+
+// Untuk pengeluaran yang sudah ada penggantinya.
+export const kalimatDiganti = (k) => (belumTertutup(k)
+  ? `Diganti sebagian ${rupiah(k.sudah_diganti)}, sisa ${rupiah(k.belum_diganti)}`
+  : `Sudah diganti ${tanggalPendek(k.tanggal_reimburse)}`);
+
 export const nomorPembelian = (nota) => `Pembelian ${nota.id}`;
 
 export const folderPembelian = (nota) => `pembelian/${String(nota.id).padStart(4, '0')}`;

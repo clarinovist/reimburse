@@ -32,9 +32,7 @@ def _tolak_belum_diperiksa(kon: sqlite3.Connection, nota_id: int) -> None:
 
 
 def _tolak_bukti(kon: sqlite3.Connection, nota_id: int) -> None:
-    if kon.execute(
-            "SELECT 1 FROM pengeluaran WHERE nota_id = ? AND otomatis = 1 "
-            "AND pembayaran_id IS NOT NULL", (nota_id,)).fetchone():
+    if pengeluaran.ada_yang_direimburse(kon, nota_id, hanya_otomatis=True):
         raise GalatAplikasi(
             409, "Pembelian ini sudah direimburse sebagai dianggap lunas. "
                  "Batalkan dulu pasangannya.")

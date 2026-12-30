@@ -2,8 +2,8 @@
 import { el } from './dom.js';
 import { sesiKini } from './api.js';
 import {
-  buktiBayar, folderPembelian, kalimatPeringatan, kurangKeToko, lewatDeposit, namaToko, nomorPembelian, ongkirNota,
-  ribuan, rupiah, tampilBanyak, tanggalPendek,
+  adaPenggantian, belumTertutup, buktiBayar, folderPembelian, kalimatDiganti, kalimatPeringatan, kurangKeToko,
+  lewatDeposit, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah, tampilBanyak, tanggalPendek,
 } from './format.js';
 import { aturLunas, hapusPengeluaran, hapusSuratJalan } from './pengeluaran.js';
 import { bagianDeposit } from './potong.js';
@@ -25,7 +25,7 @@ function barisBarang(b) {
 function bagianNota(nota, aksi) {
   // Kelebihan transfer sudah disebut di bagian bukti bayar.
   const temuan = nota.peringatan.filter((t) => t.jenis !== 'lebih');
-  const terkunci = nota.pengeluaran.some((k) => k.pembayaran_id);
+  const terkunci = nota.pengeluaran.some(adaPenggantian);
   return bagian('Nota barang',
     el('div', { class: 'baris-jumlah' }, el('span', {}, 'Total nota'), el('strong', {}, rupiah(nota.total))),
     el('ul', { class: 'barang-baca' }, nota.rincian.map(barisBarang)),
@@ -43,7 +43,7 @@ function bagianSuratJalan(nota, pakai) {
 }
 
 function statusKeluar(k) {
-  if (k.pembayaran_id) return ['diganti', `Sudah diganti ${tanggalPendek(k.tanggal_reimburse)}`];
+  if (adaPenggantian(k)) return [belumTertutup(k) ? 'menunggu' : 'diganti', kalimatDiganti(k)];
   if (!k.diperiksa) return ['menunggu', 'Belum diperiksa, belum dihitung'];
   return ['menunggu', 'Belum diganti kakak'];
 }
@@ -58,7 +58,7 @@ function barisKeluar(k, nama, pakai) {
       el('strong', {}, k.nominal === null ? 'Belum diisi' : rupiah(k.nominal))),
     el('div', { class: 'keterangan-keluar' }, keterangan),
     el('div', { class: 'aksi-keluar' }, el('span', { class: `cip ${kelas}` }, status),
-      k.pembayaran_id ? null : [
+      adaPenggantian(k) ? null : [
         tombol(ubah, () => pakai.ubah(k), 'polos', `${ubah} ${nama}`),
         sesiKini().admin ? tombol('Hapus', () => pakai.hapus(k), 'polos bahaya', `Hapus ${nama}`) : null,
       ]));
@@ -77,7 +77,7 @@ function selisihBayar(nota, bukti, pakai) {
 
 function ketTanpaBukti(otomatis) {
   if (!otomatis) return 'Belum ada, boleh dilewati';
-  if (otomatis.pembayaran_id) return `Tanpa bukti bayar. Sudah diganti ${tanggalPendek(otomatis.tanggal_reimburse)}`;
+  if (adaPenggantian(otomatis)) return `Tanpa bukti bayar. ${kalimatDiganti(otomatis)}`;
   return 'Dianggap lunas, tanpa bukti. Kalau dicicil, unggah tiap bukti bayarnya.';
 }
 
@@ -85,7 +85,7 @@ function tombolBukti(nota, pakai) {
   const tambah = () => pakai.unggah('bayar');
   if (buktiBayar(nota).length) return nota.lunas ? null : tombol('Tambah bukti bayar', tambah);
   const otomatis = nota.pengeluaran.find((k) => k.otomatis);
-  const tertutup = otomatis?.pembayaran_id || (nota.potong_deposit > 0 && nota.lunas);
+  const tertutup = (otomatis && adaPenggantian(otomatis)) || (nota.potong_deposit > 0 && nota.lunas);
   return tertutup ? null : tombol('Unggah bukti bayar', tambah);
 }
 

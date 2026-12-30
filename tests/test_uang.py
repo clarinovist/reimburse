@@ -37,7 +37,8 @@ def test_nota_tanpa_bukti_dianggap_lunas_lewat_pengeluaran_otomatis(klien):
         "nota_id": nomor, "jenis": "bayar", "urutan": 0, "cara": "tunai",
         "otomatis": True, "nominal": 1000, "tanggal": "2026-12-03", "penerima": "",
         "diperiksa": True, "ada_foto": False, "layak": True,
-        "pembayaran_id": None, "tanggal_reimburse": None}
+        "sudah_diganti": 0, "belum_diganti": 1000, "penggantian": [],
+        "tanggal_reimburse": None}
     assert uang(klien, nomor) == {
         "status": "belum", "dibayar": 1000, "sisa": 0, "lunas": True,
         "belum_diganti": 1000, "sudah_diganti": 0}
@@ -271,16 +272,10 @@ def keluar_urut(semua, *nota_ids):
 
 
 @pytest.mark.parametrize(
-    ("ubahan", "sasaran"),
-    [("pembayaran_id = 1", "belum-diperiksa"), ("foto = 'x.jpg'", "otomatis"),
-     ("jenis = 'ongkir', urutan = 1", "otomatis")],
-)
-def test_basis_data_menolak_keadaan_terlarang(klien, pengaturan, ubahan, sasaran):
+    "ubahan", ["foto = 'x.jpg'", "jenis = 'ongkir', urutan = 1"])
+def test_basis_data_menolak_keadaan_terlarang(klien, pengaturan, ubahan):
     nomor = nota_jadi(klien, 100)
     otomatis = satu_keluar(klien, nomor)["id"]
-    belum = unggah_pengeluaran(klien, nomor, "ongkir").json()["pengeluaran_id"]
-    bayar_jadi(klien, 100)
-    target = belum if sasaran == "belum-diperiksa" else otomatis
 
     with pytest.raises(sqlite3.IntegrityError), db.buka(pengaturan.berkas_db) as kon:
-        kon.execute(f"UPDATE pengeluaran SET {ubahan} WHERE id = ?", (target,))
+        kon.execute(f"UPDATE pengeluaran SET {ubahan} WHERE id = ?", (otomatis,))

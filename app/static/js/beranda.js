@@ -6,7 +6,7 @@ import { lembarKakakBayar, lembarKamuBayar } from './catat.js';
 import { daftarSaldo, kartuPegang } from './saldo.js';
 import {
   kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
-  sudahDibayar, tanggalPendek,
+  sebagianDiganti, sudahDibayar, tanggalPendek,
 } from './format.js';
 
 const TAB = [['belum', 'Belum'], ['perlu_dicek', 'Perlu dicek'], ['sudah', 'Sudah'], ['bayar', 'Reimburse']];
@@ -84,19 +84,24 @@ function barisNota(nota) {
     el('td', { class: 'angka' }, rupiah(nota.belum_diganti)));
 }
 
+function kapanOngkir(k) {
+  if (k.status === 'sudah') return tanggalPendek(k.tanggal_reimburse);
+  return sebagianDiganti(k) ? 'Sebagian' : 'Belum';
+}
+
 // Ongkir tanpa nota di tabel yang sama dengan pembelian.
 function barisOngkir(k) {
-  const sudah = k.status === 'sudah' ? tanggalPendek(k.tanggal_reimburse) : 'Belum';
+  const tanggalHp = [tanggalPendek(k.tanggal), sebagianDiganti(k) ? 'reimburse sebagian' : null];
   const rinci = [k.penerima, k.catatan].filter(Boolean).join(', ');
   return el('tr', {},
     selNama(`#/ongkir/${k.id}`, 'Ongkir',
       el('span', { class: 'barang' }, `${rinci ? `${rinci}, ` : ''}tanpa nota`),
-      el('span', { class: 'barang hanya-hp' }, tanggalPendek(k.tanggal)),
+      el('span', { class: 'barang hanya-hp' }, tanggalHp.filter(Boolean).join(', ')),
       k.status === 'perlu_dicek' ? el('span', { class: 'tanda' }, 'Belum diperiksa') : null),
     el('td', { class: 'lain' }, tanggalPendek(k.tanggal, 'Belum diisi')),
-    el('td', { class: 'lain' }, sudah),
+    el('td', { class: 'lain' }, kapanOngkir(k)),
     el('td', { class: 'lain kanan' }, k.nominal === null ? '-' : ribuan(k.nominal)),
-    el('td', { class: 'angka' }, rupiah(k.layak ? k.nominal : 0)));
+    el('td', { class: 'angka' }, rupiah(k.belum_diganti)));
 }
 
 // Pembelian dan ongkir satu urutan tanggal; yang belum bertanggal di atas.

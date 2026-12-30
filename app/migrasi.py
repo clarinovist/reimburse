@@ -10,19 +10,22 @@ from app.config import Pengaturan
 
 log = logging.getLogger("reimburse")
 
-VERSI = 2
+VERSI = 3
 # Database berisi disalin ke sini sebelum bentuknya diubah. Tidak pernah ditimpa.
-NAMA_SALINAN = "reimburse.sebelum-v2.sqlite3"
+NAMA_SALINAN = "reimburse.sebelum-v3.sqlite3"
 _SEMUA_FOTO = (
     "SELECT foto FROM nota UNION ALL SELECT foto FROM pembayaran "
     "UNION ALL SELECT foto FROM surat_jalan UNION ALL SELECT foto FROM uang_deposit "
     "UNION ALL SELECT foto FROM pengeluaran WHERE foto IS NOT NULL"
 )
 _KOLOM_NOTA = "id, toko, tanggal, total, foto, sha256, diperiksa, dibuat"
+# `catatan` belum ada di versi 1.
 _KOLOM_PENGELUARAN = (
-    "id, nota_id, jenis, urutan, cara, otomatis, nominal, tanggal, penerima, foto, "
-    "sha256, diperiksa, pembayaran_id, dibuat"
+    "id", "nota_id", "jenis", "urutan", "cara", "otomatis", "nominal", "tanggal",
+    "penerima", "foto", "sha256", "diperiksa", "dibuat", "catatan",
 )
+_CATAT_PENGGANTIAN = (
+    "INSERT INTO penggantian (pembayaran_id, pengeluaran_id, nominal) ")
 
 
 def _pindahkan_satu(kon: sqlite3.Connection, folder: Path, tabel: str,
@@ -86,8 +89,8 @@ def _ke_versi_1(kon: sqlite3.Connection, folder: Path | None) -> None:
     for r in kon.execute("SELECT id FROM nota WHERE diperiksa = 1").fetchall():
         pengeluaran.selaraskan_otomatis(kon, r["id"])
     kon.executemany(
-        "UPDATE pengeluaran SET pembayaran_id = ? WHERE nota_id = ? AND otomatis = 1",
-        pasangan)
+        _CATAT_PENGGANTIAN + "SELECT ?, id, nominal FROM pengeluaran "
+        "WHERE nota_id = ? AND otomatis = 1", pasangan)
     if folder is None:
         return
     for tabel, jalur_baru in (("nota", penyimpanan.jalur_pembelian),
@@ -97,17 +100,38 @@ def _ke_versi_1(kon: sqlite3.Connection, folder: Path | None) -> None:
 
 
 def _ke_versi_2(kon: sqlite3.Connection) -> None:
-    """Kolom deposit di `nota`, dan `pengeluaran` yang boleh tanpa nota.
-
-    Jalur dari versi 0 sudah membuat tabel berbentuk baru, jadi tiap langkah dicek.
-    """
+    """Kolom deposit di `nota`. Jalur dari versi 0 sudah memilikinya."""
     ada = _kolom(kon, "nota")
     for nama, definisi in db.KOLOM_DEPOSIT.items():
         if nama not in ada:
             kon.execute(f"ALTER TABLE nota ADD COLUMN {nama} {definisi}")
-    if "catatan" not in _kolom(kon, "pengeluaran"):
-        _bangun_ulang(kon, "pengeluaran", db.TABEL_PENGELUARAN, _KOLOM_PENGELUARAN)
+
+
+def _bangun_ulang_pengeluaran(kon: sqlite3.Connection) -> list[tuple[int, int, int]]:
+    """Ganti `pengeluaran` versi 1 atau 2 ke bentuk sekarang.
+
+    Mengembalikan pasangan lama (pembayaran_id, pengeluaran_id, nominal penuh), dibaca
+    sebelum kolomnya hilang. Jalur dari versi 0 tidak punya apa pun untuk dipindah.
+    """
+    ada = _kolom(kon, "pengeluaran")
+    if "pembayaran_id" not in ada:
+        return []
+    pasangan = [tuple(r) for r in kon.execute(
+        "SELECT pembayaran_id, id, nominal FROM pengeluaran "
+        "WHERE pembayaran_id IS NOT NULL")]
+    kolom = ", ".join(k for k in _KOLOM_PENGELUARAN if k in ada)
+    _bangun_ulang(kon, "pengeluaran", db.TABEL_PENGELUARAN, kolom)
+    return pasangan
+
+
+def _ke_versi_3(kon: sqlite3.Connection) -> None:
+    """Pasangan pindah dari kolom `pengeluaran` ke tabel `penggantian`.
+
+    Pengeluaran juga boleh tanpa nota, dan punya `nama` untuk jasa.
+    """
+    pasangan = _bangun_ulang_pengeluaran(kon)
     db.buat_tabel(kon)
+    kon.executemany(_CATAT_PENGGANTIAN + "VALUES (?, ?, ?)", pasangan)
 
 
 def _salin_sebelum_migrasi(kon: sqlite3.Connection, pengaturan: Pengaturan) -> None:
@@ -131,6 +155,7 @@ def _naikkan(kon: sqlite3.Connection, versi: int, folder: Path | None) -> None:
     if versi < 1:
         _ke_versi_1(kon, folder)
     _ke_versi_2(kon)
+    _ke_versi_3(kon)
     if kon.execute("PRAGMA foreign_key_check").fetchone():
         raise RuntimeError("Migrasi dibatalkan: hubungan antar data rusak.")
     kon.execute(f"PRAGMA user_version = {VERSI:d}")

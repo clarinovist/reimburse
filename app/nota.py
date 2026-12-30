@@ -123,7 +123,8 @@ def daftar(kon: sqlite3.Connection, status: Status | None = None) -> list[dict]:
 
 def milik_pembayaran(kon: sqlite3.Connection, pembayaran_id: int) -> list[dict]:
     return _susun(
-        kon, "n.id IN (SELECT nota_id FROM pengeluaran WHERE pembayaran_id = ?)",
+        kon, "n.id IN (SELECT k.nota_id FROM penggantian g "
+             "JOIN pengeluaran k ON k.id = g.pengeluaran_id WHERE g.pembayaran_id = ?)",
         (pembayaran_id,))
 
 
@@ -188,7 +189,7 @@ def atur_lunas(berkas_db: Path, nomor: int, anggap_lunas: bool,
 def ringkasan(kon: sqlite3.Connection) -> dict:
     """Talangan deposit ikut ditagih; uang titipan yang masih dipegang tidak."""
     total = kon.execute(
-        f"SELECT COALESCE(SUM(nominal), 0) FROM {PENGELUARAN} WHERE layak").fetchone()[0]
+        f"SELECT COALESCE(SUM(belum_diganti), 0) FROM {PENGELUARAN}").fetchone()[0]
     talangan, pegang = pemasok.jumlah_titipan(kon)
     jumlah = dict(kon.execute(
         f"SELECT status, COUNT(*) FROM {NOTA_BERUANG} GROUP BY status").fetchall())

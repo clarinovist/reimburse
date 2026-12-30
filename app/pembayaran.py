@@ -22,8 +22,9 @@ MAKS_PILIHAN = 1000
 
 _PILIH = (
     "SELECT p.id, p.nominal, p.tanggal, p.catatan, p.dibuat, "
-    "COUNT(k.id) AS jumlah_pengeluaran, COALESCE(SUM(k.nominal), 0) AS total_terpasang "
-    "FROM pembayaran p LEFT JOIN pengeluaran k ON k.pembayaran_id = p.id"
+    "COUNT(g.pengeluaran_id) AS jumlah_pengeluaran, "
+    "COALESCE(SUM(g.nominal), 0) AS total_terpasang "
+    "FROM pembayaran p LEFT JOIN penggantian g ON g.pembayaran_id = p.id"
 )
 _URUT = "GROUP BY p.id ORDER BY p.tanggal IS NULL DESC, p.tanggal DESC, p.id DESC"
 
@@ -44,6 +45,12 @@ class IsiPembayaran(BaseModel):
 
 
 class IsiPasang(BaseModel):
+    """Urutan `pengeluaran_ids` berarti: uang transfer mengisi dari yang pertama.
+
+    Itu urutan admin mencentang. Server tidak mengurutkan ulang menurut tanggal.
+    Bila uangnya kurang, yang terakhir mendapat sisanya atau tidak kebagian.
+    """
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     pengeluaran_ids: list[Nomor] = Field(min_length=1, max_length=MAKS_PILIHAN)
@@ -106,22 +113,27 @@ def usulan(berkas_db: Path, nomor: int) -> cocok.Usulan:
         if bayar["jumlah_pengeluaran"] or bayar["nominal"] is None or bayar["tanggal"] is None:
             return cocok.TANPA_USUL
         layak = kon.execute(
-            f"SELECT id, tanggal, nominal FROM {PENGELUARAN} WHERE layak").fetchall()
-    kandidat = [cocok.Kandidat(r["id"], r["tanggal"], r["nominal"]) for r in layak]
+            f"SELECT id, tanggal, belum_diganti FROM {PENGELUARAN} WHERE layak").fetchall()
+    kandidat = [_kandidat(r) for r in layak]
     return cocok.usulkan(kandidat, bayar["nominal"], bayar["tanggal"])
 
 
-def _jumlah_layak(kon: sqlite3.Connection, ids: list[int]) -> int:
-    """Jumlah pengeluaran terpilih; menolak bila satu saja tidak layak dipasang."""
+def _kandidat(r: sqlite3.Row) -> cocok.Kandidat:
+    """Yang ditagih hanya sisanya, bukan nominal penuhnya."""
+    return cocok.Kandidat(r["id"], r["tanggal"], r["belum_diganti"])
+
+
+def _pilihan_layak(kon: sqlite3.Connection, ids: list[int]) -> list[cocok.Kandidat]:
+    """Pilihan menurut urutan `ids`; menolak bila satu saja tidak layak dipasang."""
     tanda = ",".join("?" * len(ids))
-    layak = kon.execute(
-        f"SELECT nominal FROM {PENGELUARAN} WHERE id IN ({tanda}) AND layak",
-        tuple(ids)).fetchall()
+    layak = {r["id"]: _kandidat(r) for r in kon.execute(
+        f"SELECT id, tanggal, belum_diganti FROM {PENGELUARAN} "
+        f"WHERE id IN ({tanda}) AND layak", tuple(ids))}
     if len(layak) != len(ids):
         raise GalatAplikasi(
             409, "Ada yang sudah direimburse, belum diperiksa, atau sudah dihapus. "
                  "Muat ulang daftar.")
-    return sum(r["nominal"] for r in layak)
+    return [layak[nomor] for nomor in ids]
 
 
 def _periksa_siap(bayar: dict) -> None:
@@ -137,14 +149,17 @@ def pasang(berkas_db: Path, nomor: int, pengeluaran_ids: list[int],
     with db.transaksi(berkas_db) as kon:
         bayar = ambil(kon, nomor)
         _periksa_siap(bayar)
-        selisih = bayar["nominal"] - _jumlah_layak(kon, pengeluaran_ids)
+        pilihan = _pilihan_layak(kon, pengeluaran_ids)
+        selisih = bayar["nominal"] - sum(k.nominal for k in pilihan)
         if selisih and not terima_selisih:
             raise GalatAplikasi(
                 409, "Jumlah yang dipilih tidak sama dengan nominal transfer.",
                 selisih=selisih)
         kon.executemany(
-            "UPDATE pengeluaran SET pembayaran_id = ? WHERE id = ?",
-            [(nomor, pilihan) for pilihan in pengeluaran_ids])
+            "INSERT INTO penggantian (pembayaran_id, pengeluaran_id, nominal) "
+            "VALUES (?, ?, ?)",
+            [(nomor, pengeluaran_id, bagian) for pengeluaran_id, bagian
+             in cocok.alokasikan(pilihan, bayar["nominal"])])
         jejak.catat_pasangan(kon, akun, "pasang", nomor)
         return ambil(kon, nomor)
 
@@ -153,9 +168,7 @@ def batal(berkas_db: Path, nomor: int, akun: str = AKUN_LOKAL) -> dict:
     with db.transaksi(berkas_db) as kon:
         ambil(kon, nomor)
         jejak.catat_pasangan(kon, akun, "batal", nomor)
-        kon.execute(
-            "UPDATE pengeluaran SET pembayaran_id = NULL WHERE pembayaran_id = ?",
-            (nomor,))
+        kon.execute("DELETE FROM penggantian WHERE pembayaran_id = ?", (nomor,))
         return ambil(kon, nomor)
 
 

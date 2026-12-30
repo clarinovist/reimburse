@@ -45,11 +45,18 @@ const pengubah = () => permintaan.filter(([metode]) => metode !== 'GET');
 
 def butir(**ubah) -> dict:
     """Ongkir tanpa nota seperti yang dikirim server."""
-    return {"id": 2, "nota_id": None, "jenis": "ongkir", "urutan": 1, "cara": "tunai",
-            "nominal": 300000, "tanggal": "2026-12-11", "penerima": "Angkutan Contoh",
-            "pembayaran_id": None, "tanggal_reimburse": None, "otomatis": False,
-            "diperiksa": True, "layak": True, "ada_foto": False, "catatan": "",
-            "status": "belum", **ubah}
+    isi = {"id": 2, "nota_id": None, "jenis": "ongkir", "urutan": 1, "cara": "tunai",
+           "nominal": 300000, "tanggal": "2026-12-11", "penerima": "Angkutan Contoh",
+           "sudah_diganti": 0, "penggantian": [], "tanggal_reimburse": None,
+           "otomatis": False, "diperiksa": True, "layak": True, "ada_foto": False,
+           "catatan": "", "status": "belum", **ubah}
+    sisa = isi["nominal"] - isi["sudah_diganti"] if isi["layak"] else 0
+    return {"belum_diganti": sisa, **isi}
+
+
+def diganti(pembayaran_id=3, nominal=300000, tanggal="2026-12-12") -> dict:
+    """Satu baris `penggantian` milik pengeluaran."""
+    return {"pembayaran_id": pembayaran_id, "nominal": nominal, "tanggal": tanggal}
 
 
 def nota(**ubah) -> dict:

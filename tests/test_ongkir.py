@@ -14,7 +14,7 @@ from app import db, pengeluaran_api
 from app.baca import DraftBayar
 
 KUNCI = {"id", "nota_id", "jenis", "urutan", "cara", "nominal", "tanggal", "penerima",
-         "pembayaran_id", "tanggal_reimburse", "otomatis", "diperiksa", "layak",
+         "sudah_diganti", "belum_diganti", "penggantian", "tanggal_reimburse", "otomatis", "diperiksa", "layak",
          "ada_foto", "catatan", "status"}
 
 
@@ -137,8 +137,9 @@ def test_reimburse_usulan_pasang_kunci_dan_batal(klien):
     assert (jawab.status_code, jawab.json()["total_terpasang"]) == (200, 300_000)
     assert ringkasan(klien)["total_belum"] == 0
     isi = satu(klien, nomor)
-    assert (isi["status"], isi["pembayaran_id"], isi["tanggal_reimburse"]) == (
-        "sudah", bayar, "2026-12-24")
+    assert (isi["status"], isi["penggantian"], isi["tanggal_reimburse"]) == (
+        "sudah", [{"pembayaran_id": bayar, "nominal": 300_000, "tanggal": "2026-12-24"}],
+        "2026-12-24")
     rinci = klien.get(f"/api/pembayaran/{bayar}").json()
     assert (rinci["nota"], rinci["ongkir"]) == ([], [isi])
     assert simpan_keluar(klien, nomor, isian_ongkir(1)).status_code == 409

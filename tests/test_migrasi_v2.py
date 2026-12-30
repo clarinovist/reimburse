@@ -1,4 +1,4 @@
-"""Migrasi user_version 1 -> 2: ongkir tanpa nota dan deposit supplier."""
+"""Migrasi dari user_version 1: ongkir tanpa nota, deposit supplier, lalu penggantian."""
 
 import sqlite3
 from contextlib import closing
@@ -96,6 +96,9 @@ CREATE INDEX IF NOT EXISTS jejak_nota ON jejak (nota_id, id);
 WAKTU = "2026-12-20T10:00:00"
 TABEL = ("pembayaran", "nota", "barang", "surat_jalan", "pengeluaran", "jejak")
 RINGKASAN_V1 = {"total_belum": 2550, "jumlah_belum": 3, "jumlah_perlu_dicek": 1}
+# Sejak versi 3 pasangan tidak lagi berupa kolom di `pengeluaran`.
+PASANGAN_LAMA = ("(SELECT pembayaran_id FROM penggantian g "
+                 "WHERE g.pengeluaran_id = pengeluaran.id) AS pembayaran_id")
 
 
 def isi_v1(kon):
@@ -152,6 +155,10 @@ def potret(berkas):
         kolom = {t: ", ".join(r[1] for r in contoh.execute(f"PRAGMA table_info({t})"))
                  for t in TABEL}
     with closing(sqlite3.connect(berkas)) as kon:
+        if "pembayaran_id" not in [r[1] for r in kon.execute(
+                "PRAGMA table_info(pengeluaran)")]:
+            kolom["pengeluaran"] = kolom["pengeluaran"].replace(
+                "pembayaran_id", PASANGAN_LAMA)
         isi = {t: kon.execute(f"SELECT {kolom[t]} FROM {t} ORDER BY 1").fetchall()
                for t in TABEL}
         isi["urutan"] = kon.execute(
@@ -167,7 +174,7 @@ def skema(berkas):
 
 
 def salinan(pengaturan):
-    return pengaturan.folder_data / "reimburse.sebelum-v2.sqlite3"
+    return pengaturan.folder_data / "reimburse.sebelum-v3.sqlite3"
 
 
 def buka_klien(pengaturan):
@@ -177,8 +184,11 @@ def buka_klien(pengaturan):
 def test_isi_nomor_dan_angka_sama(pengaturan, lama):
     klien = buka_klien(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan.berkas_db) == lama
+    assert nilai(pengaturan, "SELECT nominal FROM penggantian "
+                             "ORDER BY pengeluaran_id") == [600, 70]
+    assert nilai(pengaturan, "SELECT nama FROM pengeluaran") == [""] * 6
     assert klien.get("/api/ringkasan").json() == {
         **RINGKASAN_V1, "talangan_deposit": 0, "pegang_deposit": 0}
     assert nilai(pengaturan, "SELECT potong_deposit FROM nota") == [0] * 4
@@ -215,7 +225,7 @@ def test_salinan_yang_ada_tidak_ditimpa(pengaturan, lama):
     buat_app(pengaturan)
 
     assert salinan(pengaturan).read_bytes() == b"salinan lama"
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
 
 
 def test_gagal_di_tengah_tidak_mengubah_apa_pun(pengaturan, lama, monkeypatch):
@@ -234,7 +244,7 @@ def test_gagal_di_tengah_tidak_mengubah_apa_pun(pengaturan, lama, monkeypatch):
 
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan.berkas_db) == lama
 
 
@@ -258,18 +268,18 @@ def test_database_baru_tanpa_salinan(pengaturan):
     buat_app(pengaturan)
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert not salinan(pengaturan).exists()
 
 
-def test_versi_0_langsung_ke_2(pengaturan):
+def test_versi_0_langsung_ke_3(pengaturan):
     pengaturan.folder_foto.mkdir(parents=True)
     with closing(sqlite3.connect(pengaturan.berkas_db)) as kon:
         isi_v0(kon)
 
     klien = buka_klien(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert salinan(pengaturan).exists()
     assert ongkir_lepas(klien, 5) == 3
     supplier = pemasok_jadi(klien, saldo_awal=50)

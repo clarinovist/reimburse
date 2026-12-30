@@ -264,8 +264,8 @@ def test_tambah_bukti_menunggu_pemasangan_lalu_ditolak(klien, pengaturan, nomor)
 
     benang = threading.Thread(target=coba)
     with db.transaksi(pengaturan.berkas_db) as kon:
-        kon.execute("UPDATE pengeluaran SET pembayaran_id = ? WHERE nota_id = ?",
-                    (bayar, nomor))
+        kon.execute("INSERT INTO penggantian (pembayaran_id, pengeluaran_id, nominal) "
+                    "SELECT ?, id, 1 FROM pengeluaran WHERE nota_id = ?", (bayar, nomor))
         benang.start()
         time.sleep(0.3)
     benang.join(timeout=20)
@@ -306,7 +306,8 @@ def test_balapan_tambah_bukti_dan_pasang(klien, pengaturan, putaran):
     semua = daftar_keluar(klien, nomor)
     if hasil["pasang"] == "ok":
         assert hasil["unggah"] == 409
-        assert [(k["otomatis"], k["pembayaran_id"]) for k in semua] == [(True, bayar)]
+        assert [(k["otomatis"], [g["pembayaran_id"] for g in k["penggantian"]])
+                for k in semua] == [(True, [bayar])]
     else:
         assert (hasil["unggah"], hasil["pasang"]) == ("ok", 409)
-        assert [(k["otomatis"], k["pembayaran_id"]) for k in semua] == [(False, None)]
+        assert [(k["otomatis"], k["penggantian"]) for k in semua] == [(False, [])]

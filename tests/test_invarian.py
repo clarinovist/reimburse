@@ -19,10 +19,11 @@ def status_nota(klien):
 
 
 def pasangan(klien, nota_id):
-    return satu_keluar(klien, nota_id)["pembayaran_id"]
+    """Pembayaran yang mengganti satu-satunya pengeluaran nota ini."""
+    return [g["pembayaran_id"] for g in satu_keluar(klien, nota_id)["penggantian"]]
 
 
-# 1. Satu pengeluaran paling banyak satu pembayaran; pemasangan atomik.
+# 1. Pengeluaran tidak pernah diganti melebihi nominalnya; pemasangan atomik.
 
 def test_1_satu_pengeluaran_terpakai_menolak_seluruhnya(klien):
     satu, dua = nota_jadi(klien, 100), nota_jadi(klien, 200)
@@ -33,7 +34,7 @@ def test_1_satu_pengeluaran_terpakai_menolak_seluruhnya(klien):
     jawab = pasang(klien, kedua, [*keluar(klien, dua), *terpakai])
 
     assert jawab.status_code == 409
-    assert (pasangan(klien, satu), pasangan(klien, dua)) == (pertama, None)
+    assert (pasangan(klien, satu), pasangan(klien, dua)) == ([pertama], [])
 
 
 def test_1_pengeluaran_yang_tidak_ada_menolak_seluruhnya(klien):
@@ -84,7 +85,7 @@ def test_1_dua_pemasangan_bersamaan_hanya_satu_yang_menang(klien, pengaturan):
 
     assert sorted(tanda for tanda, _ in hasil) == ["409", "ok"]
     menang = next(n for tanda, n in hasil if tanda == "ok")
-    assert pasangan(klien, milik_bersama) == menang
+    assert pasangan(klien, milik_bersama) == [menang]
 
 
 # 2. Hanya pengeluaran diperiksa dari nota diperiksa, nominal > 0, yang bisa dipasang.
@@ -177,10 +178,12 @@ def test_3_setelah_dibatalkan_bisa_diubah_dan_dihapus(klien, terpasang):
     assert klien.delete(f"/api/pembayaran/{bayar}").status_code == 200
 
 
-# 4. Jumlah berbeda boleh, tetapi harus disengaja; selisih selalu terlihat.
+# 4. Jumlah berbeda boleh, tetapi harus disengaja; kelebihan tercatat sebagai selisih,
+# kekurangan tetap tertagih.
 
-@pytest.mark.parametrize(("nominal", "selisih"), [(150, 50), (80, -20)])
-def test_4_selisih_harus_diterima_dengan_sengaja(klien, nominal, selisih):
+@pytest.mark.parametrize(("nominal", "selisih", "dicatat", "sisa"),
+                         [(150, 50, 50, 0), (80, -20, 0, 20)])
+def test_4_selisih_harus_diterima_dengan_sengaja(klien, nominal, selisih, dicatat, sisa):
     satu = nota_jadi(klien, 100)
     bayar = bayar_jadi(klien, nominal)
 
@@ -193,9 +196,10 @@ def test_4_selisih_harus_diterima_dengan_sengaja(klien, nominal, selisih):
     assert status_nota(klien)[satu] == "belum"
     terima = pasang(klien, bayar, pilihan, True)
     assert terima.status_code == 200
-    assert terima.json()["selisih"] == selisih
-    assert klien.get(f"/api/pembayaran/{bayar}").json()["selisih"] == selisih
-    assert klien.get("/api/pembayaran").json()[0]["selisih"] == selisih
+    assert terima.json()["selisih"] == dicatat
+    assert klien.get(f"/api/pembayaran/{bayar}").json()["selisih"] == dicatat
+    assert klien.get("/api/pembayaran").json()[0]["selisih"] == dicatat
+    assert klien.get("/api/ringkasan").json()["total_belum"] == sisa
 
 
 def test_4_tanpa_selisih_tidak_perlu_persetujuan(klien):

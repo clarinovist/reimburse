@@ -1,4 +1,4 @@
-// Peringatan hitungan saat mengetik. Sama persis dengan app/rincian.py (diuji bersama).
+// Hitungan saat mengetik. Peringatannya sama persis dengan app/rincian.py (diuji bersama).
 // Desimal dihitung dengan BigInt, tidak pernah float.
 const SKALA = 1000000n;
 
@@ -24,6 +24,18 @@ export function periksaHitungan(rincian, total) {
     temuan.push(selisih(null, subtotal.reduce((a, b) => a + b, 0), total));
   }
   return temuan.filter(Boolean);
+}
+
+// Sama dengan `alokasikan` di app/cocok.py: uang mengisi menurut urutan `pilihan`; yang tidak
+// kebagian tidak ikut. Hasilnya Map id ke bagiannya.
+export function alokasikan(pilihan, uang) {
+  let sisa = uang;
+  const bagian = pilihan.map((k) => {
+    const dapat = Math.max(Math.min(sisa, k.belum_diganti), 0);
+    sisa -= dapat;
+    return [k.id, dapat];
+  });
+  return new Map(bagian.filter(([, dapat]) => dapat > 0));
 }
 
 const HARI_MS = 86400000;

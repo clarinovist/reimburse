@@ -1,6 +1,6 @@
 // Potongan deposit di halaman pembelian: potong, potong lagi, dan lepas.
 import { el } from './dom.js';
-import { buktiBayar, jumlahkan, rupiah } from './format.js';
+import { adaPenggantian, buktiBayar, jumlahkan, rupiah } from './format.js';
 import { tombolAksi } from './formulir.js';
 
 const rapikan = (nama) => nama.replace(/\s+/g, '').toLowerCase();
@@ -15,7 +15,7 @@ function bisaDipakai(semua, toko) {
 function bolehDipotong(nota) {
   const bukti = buktiBayar(nota);
   if (bukti.some((k) => !k.diperiksa)) return false;
-  if (nota.pengeluaran.some((k) => k.otomatis && k.pembayaran_id)) return false;
+  if (nota.pengeluaran.some((k) => k.otomatis && adaPenggantian(k))) return false;
   return nota.total > jumlahkan(bukti);
 }
 

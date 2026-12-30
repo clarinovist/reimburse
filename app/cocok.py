@@ -1,4 +1,4 @@
-"""Usulan pengeluaran yang jumlahnya tepat sama dengan nominal transfer (fungsi murni)."""
+"""Usulan pengeluaran yang jumlahnya pas, dan pembagian uang transfer (fungsi murni)."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -57,6 +57,22 @@ def _cari(totals: Sequence[int], nominal: int, batas: int):
         }
         keadaan = _gabung(keadaan, tambahan)
     return keadaan.get(nominal)
+
+
+def alokasikan(pilihan: Sequence[Kandidat], uang: int) -> tuple[tuple[int, int], ...]:
+    """Bagikan `uang` menurut urutan `pilihan`; `nominal` tiap kandidat = sisa tagihannya.
+
+    Hasilnya (id, bagian). Yang tidak kebagian tidak ikut, jadi tetap tertagih.
+    Disamakan dengan `alokasikan` di app/static/js/hitung.js.
+    """
+    hasil: tuple[tuple[int, int], ...] = ()
+    for k in pilihan:
+        bagian = min(uang, k.nominal)
+        if bagian <= 0:
+            break
+        hasil = (*hasil, (k.id, bagian))
+        uang -= bagian
+    return hasil
 
 
 def usulkan(kandidat: Sequence[Kandidat], nominal: int, tanggal_bayar: str,

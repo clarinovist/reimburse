@@ -1,4 +1,4 @@
-"""Migrasi user_version 0 -> 2: foto datar pindah ke folder per pembelian."""
+"""Migrasi user_version 0 -> 3: foto datar pindah ke folder per pembelian."""
 
 import logging
 import sqlite3
@@ -93,11 +93,12 @@ def pasangan(pengaturan):
     """{nota_id: pembayaran_id}, dari tempat yang berlaku pada versi database."""
     kon = sqlite3.connect(pengaturan.berkas_db)
     try:
-        versi = kon.execute("PRAGMA user_version").fetchone()[0]
-        asal = "nota" if versi == 0 else "pengeluaran"
-        kunci = "id" if versi == 0 else "nota_id"
+        if kon.execute("PRAGMA user_version").fetchone()[0] == 0:
+            return dict(kon.execute(
+                "SELECT id, pembayaran_id FROM nota WHERE pembayaran_id IS NOT NULL"))
         return dict(kon.execute(
-            f"SELECT {kunci}, pembayaran_id FROM {asal} WHERE pembayaran_id IS NOT NULL"))
+            "SELECT k.nota_id, g.pembayaran_id FROM penggantian g "
+            "JOIN pengeluaran k ON k.id = g.pengeluaran_id"))
     finally:
         kon.close()
 
@@ -129,7 +130,9 @@ def lama(pengaturan):
 
 
 def periksa_hasil(pengaturan, byte, sebelum):
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
+    assert nilai(pengaturan, "SELECT nominal FROM penggantian") == [100]
+    assert set(nilai(pengaturan, "SELECT nama FROM pengeluaran")) == {""}
     assert potret(pengaturan) == sebelum
     assert pasangan(pengaturan) == {1: 1}
     assert jalur_foto(pengaturan) == list(BARU.values())
@@ -161,9 +164,10 @@ def test_data_hasil_migrasi_tampil_di_api(pengaturan, lama):
     nota = {n["id"]: n for n in klien.get("/api/nota").json()}
 
     assert [nota[i]["status"] for i in (1, 2, 3)] == ["sudah", "belum", "perlu_dicek"]
-    assert [(k["otomatis"], k["nominal"], k["tanggal"], k["pembayaran_id"])
+    assert [(k["otomatis"], k["nominal"], k["tanggal"], k["sudah_diganti"],
+             [g["pembayaran_id"] for g in k["penggantian"]])
             for i in (1, 2, 3) for k in nota[i]["pengeluaran"]] == [
-        (True, 100, "2026-12-01", 1), (True, 200, "2026-12-02", None)]
+        (True, 100, "2026-12-01", 100, [1]), (True, 200, "2026-12-02", 0, [])]
     assert [nota[i]["anggap_lunas"] for i in (1, 2, 3)] == [False, False, False]
     assert nota[1]["tanggal_reimburse"] == "2026-12-24"
     assert klien.get("/api/pembayaran/1").json()["total_terpasang"] == 100
@@ -191,7 +195,7 @@ def test_terputus_sebelum_commit_lalu_diulang(pengaturan, lama, monkeypatch):
     assert potret(pengaturan) == sebelum
     assert pasangan(pengaturan) == {1: 1}
     assert nilai(pengaturan, "SELECT name FROM sqlite_master WHERE name IN "
-                             "('nota_baru', 'pengeluaran', 'surat_jalan')") == []
+                             "('nota_baru', 'pengeluaran', 'penggantian', 'surat_jalan')") == []
     assert jalur_foto(pengaturan) == list(DATAR.values())
     for kunci, nama in DATAR.items():
         assert (pengaturan.folder_foto / nama).read_bytes() == lama[kunci]
@@ -212,7 +216,7 @@ def test_terputus_setelah_commit_foto_lama_dibersihkan_berikutnya(
     monkeypatch.setattr(migrasi, "bersihkan_foto_datar", putus)
     with pytest.raises(KeyboardInterrupt):
         buat_app(pengaturan)
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     monkeypatch.undo()
 
     buat_app(pengaturan)
@@ -228,7 +232,7 @@ def test_foto_hilang_dicatat_dan_aplikasi_tetap_jalan(pengaturan, lama, caplog):
         aplikasi = buat_app(pengaturan)
 
     assert DATAR["nota2"] in caplog.text
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]
     assert potret(pengaturan) == sebelum
     assert jalur_foto(pengaturan)[:3] == [BARU["nota1"], DATAR["nota2"], BARU["nota3"]]
     klien = TestClient(aplikasi, base_url="http://127.0.0.1:8090")
@@ -266,7 +270,7 @@ def test_nomor_pembelian_yang_pernah_dihapus_tidak_dipakai_ulang(pengaturan, lam
     assert klien.post("/api/nota", files=foto).json()["id"] == 8
 
 
-def test_database_baru_langsung_versi_2(pengaturan):
+def test_database_baru_langsung_versi_3(pengaturan):
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [2]
+    assert nilai(pengaturan, "PRAGMA user_version") == [3]

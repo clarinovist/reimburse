@@ -11,38 +11,61 @@ from app.waktu import sekarang
 Jenis = Literal["bayar", "ongkir"]
 SEBUTAN = {"bayar": "Bukti bayar", "ongkir": "Ongkir"}
 _KOLOM = ("id", "nota_id", "jenis", "urutan", "cara", "nominal", "tanggal",
-          "penerima", "pembayaran_id", "tanggal_reimburse")
+          "penerima", "sudah_diganti", "belum_diganti", "tanggal_reimburse")
+# Terkunci begitu diganti, walau baru sebagian.
+_ADA_PENGGANTIAN = (
+    "EXISTS (SELECT 1 FROM penggantian g WHERE g.pengeluaran_id = pengeluaran.id)")
 
 
-def _ke_dict(r: sqlite3.Row) -> dict:
+def _muat_penggantian(kon: sqlite3.Connection,
+                      pengeluaran_ids: Sequence[int]) -> dict[int, list[dict]]:
+    """Bagian tiap transfer untuk tiap pengeluaran, urut tanggal transfer lalu id."""
+    tanda = ",".join("?" * len(pengeluaran_ids))
+    hasil: dict[int, list[dict]] = {nomor: [] for nomor in pengeluaran_ids}
+    for r in kon.execute(
+            "SELECT g.pengeluaran_id, g.pembayaran_id, g.nominal, p.tanggal "
+            "FROM penggantian g JOIN pembayaran p ON p.id = g.pembayaran_id "
+            f"WHERE g.pengeluaran_id IN ({tanda}) ORDER BY p.tanggal, p.id",
+            tuple(pengeluaran_ids)):
+        satu = {k: r[k] for k in ("pembayaran_id", "nominal", "tanggal")}
+        hasil[r["pengeluaran_id"]] = [*hasil[r["pengeluaran_id"]], satu]
+    return hasil
+
+
+def _ke_dict(r: sqlite3.Row, penggantian: list[dict]) -> dict:
     return {**{k: r[k] for k in _KOLOM},
             "otomatis": bool(r["otomatis"]), "diperiksa": bool(r["diperiksa"]),
-            "layak": bool(r["layak"]), "ada_foto": r["foto"] is not None}
+            "layak": bool(r["layak"]), "ada_foto": r["foto"] is not None,
+            "penggantian": penggantian}
 
 
 def muat(kon: sqlite3.Connection, nota_ids: Sequence[int]) -> dict[int, list[dict]]:
     """Pengeluaran tiap nota: bukti bayar menurut urutan, lalu ongkir."""
     tanda = ",".join("?" * len(nota_ids))
     hasil: dict[int, list[dict]] = {nomor: [] for nomor in nota_ids}
-    for r in kon.execute(
-            f"SELECT * FROM {PENGELUARAN} WHERE nota_id IN ({tanda}) "
-            "ORDER BY jenis, urutan", tuple(nota_ids)):
-        hasil[r["nota_id"]] = [*hasil[r["nota_id"]], _ke_dict(r)]
+    semua = kon.execute(
+        f"SELECT * FROM {PENGELUARAN} WHERE nota_id IN ({tanda}) "
+        "ORDER BY jenis, urutan", tuple(nota_ids)).fetchall()
+    penggantian = _muat_penggantian(kon, [r["id"] for r in semua])
+    for r in semua:
+        hasil[r["nota_id"]] = [*hasil[r["nota_id"]], _ke_dict(r, penggantian[r["id"]])]
     return hasil
 
 
 def _status_lepas(r: sqlite3.Row) -> str:
     if not r["diperiksa"]:
         return "perlu_dicek"
-    return "belum" if r["pembayaran_id"] is None else "sudah"
+    return "belum" if r["sudah_diganti"] < r["nominal"] else "sudah"
 
 
 def _muat_lepas(kon: sqlite3.Connection, syarat: str, nilai: tuple = ()) -> list[dict]:
     """Ongkir tanpa nota. `syarat` hanya potongan SQL tetap dari modul ini."""
-    return [{**_ke_dict(r), "catatan": r["catatan"], "status": _status_lepas(r)}
-            for r in kon.execute(
-                f"SELECT * FROM {PENGELUARAN} WHERE nota_id IS NULL AND {syarat} "
-                "ORDER BY tanggal IS NULL, tanggal, id", nilai)]
+    semua = kon.execute(
+        f"SELECT * FROM {PENGELUARAN} WHERE nota_id IS NULL AND {syarat} "
+        "ORDER BY tanggal IS NULL, tanggal, id", nilai).fetchall()
+    penggantian = _muat_penggantian(kon, [r["id"] for r in semua])
+    return [{**_ke_dict(r, penggantian[r["id"]]), "catatan": r["catatan"],
+             "status": _status_lepas(r)} for r in semua]
 
 
 def daftar_lepas(kon: sqlite3.Connection) -> list[dict]:
@@ -50,7 +73,9 @@ def daftar_lepas(kon: sqlite3.Connection) -> list[dict]:
 
 
 def lepas_milik(kon: sqlite3.Connection, pembayaran_id: int) -> list[dict]:
-    return _muat_lepas(kon, "pembayaran_id = ?", (pembayaran_id,))
+    return _muat_lepas(
+        kon, "id IN (SELECT pengeluaran_id FROM penggantian WHERE pembayaran_id = ?)",
+        (pembayaran_id,))
 
 
 def ambil_lepas(kon: sqlite3.Connection, nomor: int) -> dict:
@@ -75,10 +100,12 @@ def pastikan_nota(kon: sqlite3.Connection, nota_id: int) -> None:
 
 def cari_terbuka(kon: sqlite3.Connection, nomor: int) -> sqlite3.Row:
     """Pengeluaran yang masih boleh diubah atau dihapus lewat permintaan pengguna."""
-    r = kon.execute("SELECT * FROM pengeluaran WHERE id = ?", (nomor,)).fetchone()
+    r = kon.execute(
+        f"SELECT *, {_ADA_PENGGANTIAN} AS diganti FROM pengeluaran WHERE id = ?",
+        (nomor,)).fetchone()
     if r is None:
         raise tidak_ditemukan("Pengeluaran")
-    if r["pembayaran_id"] is not None:
+    if r["diganti"]:
         raise GalatAplikasi(
             409, "Pengeluaran ini sudah direimburse. Batalkan dulu pasangannya.")
     if r["otomatis"]:
@@ -102,20 +129,23 @@ def selaraskan_otomatis(kon: sqlite3.Connection, nota_id: int) -> None:
     if berbukti or nota["potong_deposit"] or not nota["diperiksa"]:
         kon.execute(
             "DELETE FROM pengeluaran WHERE nota_id = ? AND otomatis = 1 "
-            "AND pembayaran_id IS NULL", (nota_id,))
+            f"AND NOT {_ADA_PENGGANTIAN}", (nota_id,))
         return
     kon.execute(
         "INSERT INTO pengeluaran (nota_id, jenis, urutan, cara, otomatis, nominal, "
         "tanggal, diperiksa, dibuat) VALUES (?, 'bayar', 0, 'tunai', 1, ?, ?, 1, ?) "
         "ON CONFLICT (nota_id, jenis, urutan) DO UPDATE "
         "SET nominal = excluded.nominal, tanggal = excluded.tanggal "
-        "WHERE pembayaran_id IS NULL",
+        f"WHERE NOT {_ADA_PENGGANTIAN}",
         (nota_id, nota["total"], nota["tanggal"], sekarang()))
 
 
-def ada_yang_direimburse(kon: sqlite3.Connection, nota_id: int) -> bool:
+def ada_yang_direimburse(kon: sqlite3.Connection, nota_id: int,
+                         hanya_otomatis: bool = False) -> bool:
+    """Termasuk yang baru diganti sebagian."""
+    syarat = " AND otomatis = 1" if hanya_otomatis else ""
     return kon.execute(
-        "SELECT 1 FROM pengeluaran WHERE nota_id = ? AND pembayaran_id IS NOT NULL",
+        f"SELECT 1 FROM pengeluaran WHERE nota_id = ?{syarat} AND {_ADA_PENGGANTIAN}",
         (nota_id,)).fetchone() is not None
 
 

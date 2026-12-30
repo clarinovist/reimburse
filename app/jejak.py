@@ -19,13 +19,14 @@ def catat(kon: sqlite3.Connection, akun: str, aksi: str, jenis: str, nomor: int,
 
 def catat_pasangan(kon: sqlite3.Connection, akun: str, aksi: str,
                    pembayaran_id: int) -> None:
-    """Satu baris per pengeluaran yang terpasang, supaya tiap pembelian ikut tercatat.
+    """Satu baris per pengeluaran yang kebagian, supaya tiap pembelian ikut tercatat.
 
     Panggil setelah memasang, atau sebelum membatalkan.
     """
     terpasang = kon.execute(
-        "SELECT id, jenis, nota_id FROM pengeluaran WHERE pembayaran_id = ? "
-        "ORDER BY id", (pembayaran_id,)).fetchall()
+        "SELECT k.id, k.jenis, k.nota_id FROM penggantian g "
+        "JOIN pengeluaran k ON k.id = g.pengeluaran_id "
+        "WHERE g.pembayaran_id = ? ORDER BY k.id", (pembayaran_id,)).fetchall()
     for r in terpasang:
         catat(kon, akun, aksi, r["jenis"], r["id"], nota_id=r["nota_id"],
               pembayaran_id=pembayaran_id)

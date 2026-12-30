@@ -3,7 +3,7 @@
 import json
 
 from bantu_halaman import PERLU_NODE, jalankan
-from bantu_layar import butir, layar, nota
+from bantu_layar import butir, diganti, layar, nota
 
 from app.main import FOLDER_STATIS
 
@@ -75,8 +75,9 @@ hasil.teks = teks();
 
 @PERLU_NODE
 def test_ongkir_yang_sudah_diganti_terkunci():
-    sudah = butir(pembayaran_id=3, tanggal_reimburse="2026-12-12", layak=False,
-                  status="sudah", catatan="Kiriman karung")
+    sudah = butir(sudah_diganti=300000, penggantian=[diganti(3)],
+                  tanggal_reimburse="2026-12-12", layak=False, status="sudah",
+                  catatan="Kiriman karung")
 
     hasil = layar("""
 await buka('#/ongkir/2');
@@ -98,7 +99,8 @@ _BUKTI = {"id": 4, "nominal": 300000, "tanggal": "2026-12-12", "catatan": "",
 @PERLU_NODE
 def test_reimburse_mencentang_ongkir_tanpa_nota():
     terpasang = {**_BUKTI, "jumlah_pengeluaran": 1, "total_terpasang": 300000, "selisih": 0,
-                 "ongkir": [butir(pembayaran_id=4, status="sudah", layak=False)]}
+                 "ongkir": [butir(sudah_diganti=300000, penggantian=[diganti(4)],
+                                  status="sudah", layak=False)]}
     hasil = layar("""
 await buka('#/bayar/4');
 hasil.daftar = teks();

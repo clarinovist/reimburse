@@ -12,7 +12,7 @@ import { layarUnggah } from './unggah.js';
 
 // Bukti reimburse yang menyangkut pembelian ini, urut dari yang lama.
 async function muatBayar(nota) {
-  const ids = new Set(nota.pengeluaran.map((k) => k.pembayaran_id).filter(Boolean));
+  const ids = new Set(nota.pengeluaran.flatMap((k) => k.penggantian.map((g) => g.pembayaran_id)));
   if (!ids.size) return [];
   const semua = await api('api/pembayaran');
   return semua.filter((b) => ids.has(b.id)).reverse();

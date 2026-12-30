@@ -1,6 +1,6 @@
 import pytest
 
-from app.cocok import Kandidat, usulkan
+from app.cocok import Kandidat, alokasikan, usulkan
 
 TANPA_USUL = ((), False)
 
@@ -79,6 +79,24 @@ def test_tetap_menemukan_usul_pada_puluhan_nota():
 
     assert ids == (3,)
     assert ambigu is True
+
+
+@pytest.mark.parametrize(("uang", "harapan"), [
+    (600, ((3, 300), (1, 100), (2, 200))),
+    (900, ((3, 300), (1, 100), (2, 200))),
+    (350, ((3, 300), (1, 50))),
+    (300, ((3, 300),)),
+    (10, ((3, 10),)),
+    (0, ()),
+])
+def test_alokasi_mengisi_menurut_urutan_yang_diberikan(uang, harapan):
+    pilihan = [k(3, 300, "2026-12-09"), k(1, 100), k(2, 200, "2026-12-05")]
+
+    assert alokasikan(pilihan, uang) == harapan
+
+
+def test_alokasi_tanpa_pilihan_kosong():
+    assert alokasikan([], 100) == ()
 
 
 def test_masukan_tidak_diubah():

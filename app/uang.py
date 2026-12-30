@@ -2,7 +2,9 @@
 
 Semuanya dipakai sebagai pengganti tabel, mis. `FROM {NOTA_BERUANG} n`.
 
-PENGELUARAN   : kolom pengeluaran + `tanggal_reimburse` + `layak` (boleh dipasang).
+PENGELUARAN   : kolom pengeluaran + `sudah_diganti`, `belum_diganti` (sisa yang masih
+                ditagih), `tanggal_reimburse` (transfer terakhir), dan `layak`
+                (boleh dipasang: sudah diperiksa dan belum tertutup penuh).
 NOTA_BERUANG  : kolom nota + `dibayar`, `sisa`, `lunas`, `belum_diganti`,
                 `sudah_diganti`, `tanggal_terakhir`, dan `status`.
                 `dibayar` hanya uang dari pengguna; potongan deposit terpisah.
@@ -11,22 +13,35 @@ PEMASOK_BERUANG : kolom pemasok + `saldo` (titipan di supplier), `pegang` (uang 
                   `belum_diperiksa`. Hanya uang yang sudah diperiksa yang dihitung.
 """
 
-PENGELUARAN = """(
-    SELECT k.*, p.tanggal AS tanggal_reimburse,
+# Dijumlahkan per pengeluaran lebih dulu, supaya yang dicicil tidak berlipat.
+_PENGELUARAN_DIHITUNG = """(
+    SELECT k.*, COALESCE(g.jumlah, 0) AS sudah_diganti,
+        g.tanggal_terakhir AS tanggal_reimburse,
         (k.diperiksa = 1 AND (k.nota_id IS NULL OR n.diperiksa = 1)
-         AND COALESCE(k.nominal, 0) > 0 AND k.pembayaran_id IS NULL) AS layak
+         AND COALESCE(k.nominal, 0) > COALESCE(g.jumlah, 0)) AS layak
     FROM pengeluaran k
     LEFT JOIN nota n ON n.id = k.nota_id
-    LEFT JOIN pembayaran p ON p.id = k.pembayaran_id
+    LEFT JOIN (
+        SELECT c.pengeluaran_id, SUM(c.nominal) AS jumlah,
+            MAX(p.tanggal) AS tanggal_terakhir
+        FROM penggantian c
+        JOIN pembayaran p ON p.id = c.pembayaran_id
+        GROUP BY c.pengeluaran_id
+    ) g ON g.pengeluaran_id = k.id
+)"""
+
+PENGELUARAN = f"""(
+    SELECT d.*, IIF(d.layak, d.nominal - d.sudah_diganti, 0) AS belum_diganti
+    FROM {_PENGELUARAN_DIHITUNG} d
 )"""
 
 _PER_NOTA = f"""(
     SELECT nota_id,
         SUM(CASE WHEN jenis = 'bayar' AND diperiksa = 1 THEN nominal ELSE 0 END) AS dibayar,
-        SUM(CASE WHEN layak THEN nominal ELSE 0 END) AS belum_diganti,
-        SUM(CASE WHEN pembayaran_id IS NOT NULL THEN nominal ELSE 0 END) AS sudah_diganti,
+        SUM(belum_diganti) AS belum_diganti,
+        SUM(sudah_diganti) AS sudah_diganti,
         SUM(diperiksa = 0) AS belum_diperiksa,
-        SUM(pembayaran_id IS NULL) AS terbuka,
+        SUM(nominal IS NULL OR sudah_diganti < nominal) AS terbuka,
         MAX(tanggal_reimburse) AS tanggal_terakhir
     FROM {PENGELUARAN}
     GROUP BY nota_id

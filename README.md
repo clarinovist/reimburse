@@ -17,6 +17,15 @@ Buka http://127.0.0.1:8090. Hentikan dengan Ctrl+C.
 Di mode lokal tidak ada login, jadi aplikasi hanya melayani komputer ini. Untuk dibuka dari HP,
 pasang di server (di bawah): di sana ada layar masuk sendiri yang memakai akun Shelly.
 
+## Reimburse yang kurang
+
+Transfer yang lebih kecil dari yang dicentang tidak menghapus kekurangannya: sisanya tetap
+tertagih, dan satu pengeluaran boleh dicicil oleh beberapa transfer. Uang mengisi menurut urutan
+centang (yang dicentang lebih dulu ditutup lebih dulu; yang tidak kebagian tetap utuh), sedangkan
+daftarnya tetap urut dari yang tertua. Pengeluaran yang sudah diganti walau sebagian terkunci
+sampai pasangannya dibatalkan; membatalkan satu transfer tidak mengganggu cicilan dari transfer
+lain. Transfer yang lebih besar dicatat sebagai selisih.
+
 ## Deposit ke supplier
 
 Deposit memakai uang kakak yang hanya lewat, jadi tidak ditagih. Untuk tiap supplier dicatat saldo
@@ -56,8 +65,8 @@ cp -R data ~/cadangan-reimburse-$(date +%Y-%m-%d)
 
 Untuk memulihkan, hentikan aplikasi dan kembalikan folder itu sebagai `data/`.
 
-Saat database lama pertama kali dibuka oleh versi yang mendukung deposit, isinya disalin dulu ke
-`data/reimburse.sebelum-v2.sqlite3`. Kembali ke versi aplikasi lama berarti memulihkan salinan itu;
+Saat database lama pertama kali dibuka oleh versi yang mengubah bentuknya, isinya disalin dulu ke
+`data/reimburse.sebelum-v3.sqlite3`. Kembali ke versi aplikasi lama berarti memulihkan salinan itu;
 catatan sesudahnya tidak ikut.
 
 ## Pasang di server bersama Shelly

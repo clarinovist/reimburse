@@ -146,13 +146,14 @@ def test_database_tanpa_tabel_jejak_mendapatkannya(klien, pengaturan, ulang):
     with db.buka(pengaturan.berkas_db) as kon:
         kon.execute("DROP TABLE jejak")
         sebelum = {t: [tuple(r) for r in kon.execute(f"SELECT * FROM {t}")]
-                   for t in ("nota", "barang", "pengeluaran", "pembayaran")}
+                   for t in ("nota", "barang", "pengeluaran", "pembayaran",
+                             "penggantian")}
 
     for _ in range(ulang):
         buat_app(pengaturan)
 
     with db.buka(pengaturan.berkas_db) as kon:
-        assert kon.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert kon.execute("PRAGMA user_version").fetchone()[0] == 3
         assert sebelum == {t: [tuple(r) for r in kon.execute(f"SELECT * FROM {t}")]
                            for t in sebelum}
         assert kon.execute("SELECT COUNT(*) FROM jejak").fetchone()[0] == 0
