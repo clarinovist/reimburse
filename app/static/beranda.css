@@ -27,7 +27,7 @@ table.daftar td.angka { padding: 0; font-size: 13px; }
 .kurang { display: block; color: #805018; font-size: 12px; font-weight: 600; }
 
 .nav-bawah {
-  position: fixed; inset: auto 0 0 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  position: fixed; inset: auto 0 0 0; z-index: 20; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
   padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -3px 16px rgba(16, 46, 48, .07);
 }

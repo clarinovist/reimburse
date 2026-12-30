@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { el } from './dom.js';
 import { ajakanPasang } from './pasang.js';
-import { catatUang } from './catat.js';
+import { lembarKakakBayar, lembarKamuBayar } from './catat.js';
 import { daftarSaldo, kartuPegang } from './saldo.js';
 import {
   kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
@@ -17,14 +17,14 @@ export function pilihTab(baru) {
   tab = baru;
 }
 
-const tombolTambah = (catat) => [
+const tombolTambah = (lembar) => [
   el('a', { class: 'tombol utama', href: '#/unggah/nota' }, 'Unggah nota'),
-  catat.tombol(),
+  ...lembar.map((l) => l.tombol()),
 ];
 
-const judulHalaman = (catat) => el('div', { class: 'judul-baris' },
+const judulHalaman = (lembar) => el('div', { class: 'judul-baris' },
   el('h1', {}, 'Daftar nota', el('span', { class: 'titik', 'aria-hidden': 'true' }, '.')),
-  el('div', { class: 'judul-aksi hanya-pc' }, tombolTambah(catat)));
+  el('div', { class: 'judul-aksi hanya-pc' }, tombolTambah(lembar)));
 
 function keteranganAngka(menunggu, talangan) {
   const bagian = [
@@ -159,11 +159,11 @@ export async function halamanBeranda() {
     ['api/ringkasan', 'api/nota', 'api/pembayaran', 'api/ongkir', 'api/pemasok'].map((jalur) => api(jalur)));
   const butir = gabungDaftar({ nota, ongkir });
   if (!tab) tab = tabAwal(butir);
-  const catat = catatUang();
+  const lembar = [lembarKamuBayar(pemasok), lembarKakakBayar(pemasok)];
   return el('div', {},
     el('main', { class: 'beranda' },
-      ajakanPasang(), judulHalaman(catat), kartuAtas(ringkasan, { nota, ongkir }, pemasok),
+      ajakanPasang(), judulHalaman(lembar), kartuAtas(ringkasan, { nota, ongkir }, pemasok),
       pemasok.length ? daftarSaldo(pemasok) : null, isiUtama({ butir, bayar })),
-    el('nav', { class: 'nav-bawah hanya-hp', 'aria-label': 'Tambah' }, tombolTambah(catat)),
-    catat.dialog);
+    el('nav', { class: 'nav-bawah hanya-hp', 'aria-label': 'Tambah' }, tombolTambah(lembar)),
+    lembar.map((l) => l.dialog));
 }
