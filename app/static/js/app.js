@@ -8,6 +8,9 @@ import { halamanBeranda } from './beranda.js';
 import { halamanNota } from './nota.js';
 import { halamanBayar } from './bayar.js';
 import { halamanUnggah, statusButir } from './unggah.js';
+import { halamanOngkir } from './ongkir.js';
+import { halamanDaftarPemasok, halamanPemasok } from './pemasok.js';
+import { halamanUang } from './deposit.js';
 
 const layar = document.getElementById('layar');
 const pesan = document.getElementById('pesan');
@@ -31,7 +34,7 @@ export const konteks = {
     if (galat.status === 401 || galat.isi?.tanpa_akses) return;
     konteks.pesan(pesanGalat(galat), true);
   },
-  diBeranda: () => !/^#\/(nota|bayar|unggah)\//.test(location.hash),
+  diBeranda: () => !/^#\/(deposit$|(nota|bayar|unggah|ongkir|pemasok|uang)\/)/.test(location.hash),
   // Pesan ikut dibawa karena pindah halaman menghapus pesan lama.
   buka(tujuan, teks = '', gagal = false) {
     if ((location.hash || '#/') === tujuan) {
@@ -49,12 +52,20 @@ export const konteks = {
   },
 };
 
+// Alamat "#/nama/nomor/...": satu pembuka per nama.
+const RUTE = {
+  nota: (nomor) => halamanNota(Number(nomor), konteks),
+  bayar: (nomor) => halamanBayar(Number(nomor), konteks),
+  unggah: (apa, rincian) => halamanUnggah(apa, konteks, rincian),
+  ongkir: (nomor) => halamanOngkir(nomor, konteks),
+  deposit: () => halamanDaftarPemasok(konteks),
+  pemasok: (nomor) => halamanPemasok(Number(nomor), konteks),
+  uang: (nomor) => halamanUang(Number(nomor), konteks),
+};
+
 function halaman() {
-  const [, nama, nomor] = location.hash.split('/');
-  if (nama === 'nota') return halamanNota(Number(nomor), konteks);
-  if (nama === 'bayar') return halamanBayar(Number(nomor), konteks);
-  if (nama === 'unggah') return halamanUnggah(nomor, konteks);
-  return halamanBeranda();
+  const [, nama, nomor, ...rincian] = location.hash.split('/');
+  return Object.hasOwn(RUTE, nama) ? RUTE[nama](nomor, rincian) : halamanBeranda();
 }
 
 // Melepas halaman yang sedang tampil; hasil gambar yang masih berjalan diabaikan.

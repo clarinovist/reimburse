@@ -1,7 +1,7 @@
 # Reimburse
 
-Mencatat nota yang ditalangi dan menandai mana yang sudah direimburse. Semua talangan milik
-satu orang. Berjalan di komputer sendiri (mode `lokal`, bawaan) atau di server di samping
+Mencatat nota yang ditalangi dan menandai mana yang sudah direimburse. Ongkir bisa dicatat dengan
+atau tanpa nota. Semua talangan milik satu orang. Berjalan di komputer sendiri (mode `lokal`, bawaan) atau di server di samping
 Shelly (mode `server`).
 
 ## Menjalankan
@@ -16,6 +16,16 @@ Buka http://127.0.0.1:8090. Hentikan dengan Ctrl+C.
 
 Di mode lokal tidak ada login, jadi aplikasi hanya melayani komputer ini. Untuk dibuka dari HP,
 pasang di server (di bawah): di sana ada layar masuk sendiri yang memakai akun Shelly.
+
+## Deposit ke supplier
+
+Deposit memakai uang kakak yang hanya lewat, jadi tidak ditagih. Untuk tiap supplier dicatat saldo
+awal, uang masuk dari kakak, dan transfer ke supplier; nota bisa memotong saldonya.
+
+- Saldo supplier = saldo awal + transfer ke supplier - potongan nota, dan tidak pernah minus.
+- Uang kakak yang belum diteruskan tampil sebagai "Uang kakak yang kamu pegang". Kalau transfer ke
+  supplier lebih dulu, selisihnya ikut "Belum direimburse" sampai uang dari kakak dicatat.
+- Satu transfer yang mencakup deposit sekaligus reimburse belum bisa dipecah.
 
 ## Membaca foto otomatis
 
@@ -45,6 +55,10 @@ cp -R data ~/cadangan-reimburse-$(date +%Y-%m-%d)
 ```
 
 Untuk memulihkan, hentikan aplikasi dan kembalikan folder itu sebagai `data/`.
+
+Saat database lama pertama kali dibuka oleh versi yang mendukung deposit, isinya disalin dulu ke
+`data/reimburse.sebelum-v2.sqlite3`. Kembali ke versi aplikasi lama berarti memulihkan salinan itu;
+catatan sesudahnya tidak ikut.
 
 ## Pasang di server bersama Shelly
 

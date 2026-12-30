@@ -2,19 +2,25 @@
 import { bersihkan, butirUntuk, cobaLagi, dengar, tambah } from './antrean.js';
 import { el, kepalaHalaman } from './dom.js';
 import { pilihTab } from './beranda.js';
+import { api } from './api.js';
+import { ongkirTunai } from './pengeluaran.js';
 
 const FORMAT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
 const BELUM_BERES = ['menunggu', 'mengunggah', 'membaca'];
+// Tempat foto yang sama sudah dipakai: [halamannya, sebutannya]. Selain ini: nomor pembelian.
+const PEMAKAI = {
+  pembayaran: ['bayar', (id) => `Reimburse ${id}`],
+  ongkir_lepas: ['ongkir', () => 'ongkir tanpa nota'],
+  deposit: ['pemasok', () => 'deposit supplier'],
+};
+const pemakaiFoto = ({ dipakai }) => PEMAKAI[dipakai] ?? ['nota', (id) => `Pembelian ${id}`];
 
 export function statusButir({ status, jenis, pesan, pemakai }) {
   if (status === 'menunggu') return 'Menunggu giliran';
   if (status === 'mengunggah') return 'Mengunggah...';
   if (status === 'membaca') return jenis === 'surat_jalan' ? 'Menyimpan...' : 'Membaca isi foto...';
   if (status === 'gagal') return `Gagal: ${pesan}`;
-  if (status === 'ganda') {
-    const induk = pemakai.dipakai === 'pembayaran' ? 'Reimburse' : 'Pembelian';
-    return `Sudah pernah diunggah, ada di ${induk} ${pemakai.id}`;
-  }
+  if (status === 'ganda') return `Sudah pernah diunggah, ada di ${pemakaiFoto(pemakai)[1](pemakai.id)}`;
   if (pesan) return 'Tersimpan, belum terbaca. Isi sendiri.';
   if (jenis === 'nota') return 'Siap diperiksa';
   return jenis === 'surat_jalan' ? 'Tersimpan' : 'Selesai dibaca';
@@ -32,7 +38,7 @@ function aksiButir(butir, konteks) {
     return el('button', { type: 'button', class: 'tombol garis', onclick: () => cobaLagi(butir.id) }, 'Coba lagi');
   }
   if (butir.status !== 'ganda') return null;
-  const tujuan = `#/${butir.pemakai.dipakai === 'pembayaran' ? 'bayar' : 'nota'}/${butir.pemakai.id}`;
+  const tujuan = `#/${pemakaiFoto(butir.pemakai)[0]}/${butir.pemakai.id}`;
   return el('button', { type: 'button', class: 'tombol garis', onclick: () => konteks.buka(tujuan) }, 'Lihat');
 }
 
@@ -148,7 +154,50 @@ function opsiReimburse(konteks) {
   };
 }
 
-export function halamanUnggah(apa, konteks) {
-  const opsi = apa === 'reimburse' ? opsiReimburse(konteks) : opsiNota(konteks);
-  return el('div', {}, kepalaHalaman(opsi.judul).simpul, el('main', {}, layarUnggah(opsi, konteks)));
+const selesaiKe = (halaman, konteks) => (butir) => konteks.buka(
+  `#/${halaman}/${butir.hasil.id}`, butir.pesan ?? '', Boolean(butir.pesan));
+
+function opsiOngkir(konteks) {
+  return {
+    kunci: 'ongkir', jalur: 'api/ongkir', jenis: 'ongkir', banyak: false,
+    judul: 'Unggah bukti ongkir', untuk: 'Transfer dari kamu ke jasa angkut, tanpa nota',
+    tarik: 'Tarik fotonya ke sini', petunjuk: 'Nominal, tanggal, dan penerimanya dibaca otomatis.',
+    tambahan: ongkirTunai(() => konteks.buka('#/ongkir/baru')),
+    kaki: () => [tombolKaki('Batal', () => konteks.buka('#/'))],
+    selesai: selesaiKe('ongkir', konteks),
+  };
+}
+
+const DEPOSIT = {
+  masuk: ['Unggah bukti dari kakak', 'Kakak ke kamu'],
+  keluar: ['Unggah bukti ke supplier', 'Kamu ke supplier'],
+};
+
+async function opsiDeposit([nomor, arah], konteks) {
+  const supplier = await api(`api/pemasok/${Number(nomor)}`);
+  const pilih = Object.hasOwn(DEPOSIT, arah) ? arah : 'masuk';
+  const [judul, untuk] = DEPOSIT[pilih];
+  return {
+    kunci: `deposit:${supplier.id}:${pilih}`, jalur: `api/pemasok/${supplier.id}/deposit?arah=${pilih}`,
+    jenis: 'deposit', banyak: false, judul, untuk: `${supplier.nama}. ${untuk}`,
+    tarik: 'Tarik fotonya ke sini', petunjuk: 'Nominal dan tanggalnya dibaca otomatis.',
+    kaki: () => [tombolKaki('Batal', () => konteks.buka(`#/pemasok/${supplier.id}`))],
+    selesai: selesaiKe('uang', konteks),
+    kembali: { tujuan: `#/pemasok/${supplier.id}`, label: 'Kembali ke supplier' },
+  };
+}
+
+const PILIHAN = {
+  nota: (_, konteks) => opsiNota(konteks),
+  reimburse: (_, konteks) => opsiReimburse(konteks),
+  ongkir: (_, konteks) => opsiOngkir(konteks),
+  deposit: opsiDeposit,
+};
+
+// `rincian`: potongan alamat sesudah jenisnya (supplier dan arah untuk deposit).
+export async function halamanUnggah(apa, konteks, rincian = []) {
+  const susun = Object.hasOwn(PILIHAN, apa) ? PILIHAN[apa] : PILIHAN.nota;
+  const opsi = await susun(rincian, konteks);
+  return el('div', {}, kepalaHalaman(opsi.judul, undefined, opsi.kembali).simpul,
+    el('main', {}, layarUnggah(opsi, konteks)));
 }

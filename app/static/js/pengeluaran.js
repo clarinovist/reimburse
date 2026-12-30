@@ -16,7 +16,7 @@ const UNGGAH = {
 const jalurUnggah = (nota, jenis) => (jenis === 'surat_jalan'
   ? `api/nota/${nota.id}/surat-jalan` : `api/nota/${nota.id}/pengeluaran?jenis=${jenis}`);
 
-function ongkirTunai(aksi) {
+export function ongkirTunai(aksi) {
   return el('div', { class: 'tunai' }, el('p', {}, 'Bayar tunai, jadi tidak ada buktinya?'),
     el('button', { type: 'button', class: 'tombol garis', onclick: aksi }, 'Isi ongkir tunai'));
 }
@@ -61,7 +61,7 @@ export function aturLunas(nota, nilai, selesai, konteks) {
 }
 
 // Ongkir yang sudah tercatat tidak bisa ditukar caranya; yang baru: Transfer membuka layar unggah.
-function pilihanCara(item, unggah) {
+export function pilihanCara(item, unggah) {
   const cara = item?.cara ?? 'tunai';
   const satu = (nilai, teks, aksi) => el('button', {
     type: 'button', class: 'section-button', 'aria-pressed': String(cara === nilai),
@@ -76,7 +76,7 @@ function pilihanCara(item, unggah) {
       : 'Untuk mengganti cara, minta admin menghapus ongkirnya dulu.') : null);
 }
 
-function catatanFoto(item) {
+export function catatanFoto(item) {
   if (!item?.ada_foto) {
     return el('p', { class: 'peringatan' }, 'Tidak ada bukti transfer ongkir. Isi sendiri nominal dan tanggalnya.');
   }
@@ -86,7 +86,7 @@ function catatanFoto(item) {
     : el('p', { class: 'peringatan' }, 'Fotonya tersimpan, tapi tidak terbaca. Isi nominal dan tanggalnya sendiri.');
 }
 
-function bidangUang(jenis, item) {
+export function bidangUang(jenis, item) {
   const isi = item ?? {};
   const terbaca = isi.ada_foto && !isi.diperiksa && (isi.nominal || isi.tanggal);
   const tanda = (nilai) => (terbaca && !nilai ? 'Tidak ada di foto, isi sendiri' : null);
@@ -103,7 +103,7 @@ function bidangUang(jenis, item) {
   return { baca, kotak: [el('div', { class: 'dua' }, nominal.kotak, tanggal.kotak), penerima.kotak] };
 }
 
-function alasanBelumBisa({ nominal, tanggal }) {
+export function alasanBelumBisa({ nominal, tanggal }) {
   if (!nominal) return 'Isi nominal dulu';
   return tanggal ? null : 'Isi tanggal dulu';
 }

@@ -25,11 +25,20 @@ class Simpul {
   teks() { return this.anak.map((a) => (a instanceof Simpul ? a.teks() : String(a))).join(' '); }
   semua() { return this.anak.filter((a) => a instanceof Simpul).flatMap((a) => [a, ...a.semua()]); }
   formulir() { return this.semua().find((s) => s.tag === 'form'); }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.picu('close'); }
+  focus() { fokus = this; }
   picu(nama, tambahan = {}) {
-    const kejadian = { preventDefault() {}, currentTarget: this, target: this, ...tambahan };
+    const kejadian = {
+      defaultPrevented: false, preventDefault() { this.defaultPrevented = true; },
+      currentTarget: this, target: this, ...tambahan,
+    };
     for (const fungsi of this.pendengar[nama] ?? []) fungsi(kejadian);
+    return kejadian;
   }
 }
+
+let fokus = null;
 
 const badan = new Simpul('body');
 badan.append(
@@ -40,7 +49,10 @@ badan.semua().find((s) => s.atribut.id === 'keluar').hidden = true;
 
 const jendela = new Simpul('window');
 
-export const dom = { cari: (id) => badan.semua().find((s) => s.atribut.id === id) ?? null };
+export const dom = {
+  cari: (id) => badan.semua().find((s) => s.atribut.id === id) ?? null,
+  fokus: () => fokus,
+};
 
 globalThis.document = {
   createElement: (tag) => new Simpul(tag),
@@ -48,7 +60,11 @@ globalThis.document = {
   querySelector: () => null,
 };
 // Bagian yang diubah-ubah test: standalone, userAgent, dan penyimpanan.
-export const perangkat = { standalone: false, userAgent: 'Android', simpanan: new Map(), simpananRusak: false };
+export const perangkat = {
+  standalone: false, userAgent: 'Android', simpanan: new Map(), simpananRusak: false,
+  // Jawaban untuk window.confirm, dan pertanyaan yang pernah diajukan.
+  setuju: true, ditanya: [],
+};
 
 const pakaiSimpanan = (aksi) => {
   if (perangkat.simpananRusak) throw new Error('penyimpanan dimatikan');
@@ -58,6 +74,7 @@ const pakaiSimpanan = (aksi) => {
 globalThis.window = {
   addEventListener: (nama, fungsi) => jendela.addEventListener(nama, fungsi),
   scrollTo() {},
+  confirm: (teks) => { perangkat.ditanya.push(teks); return perangkat.setuju; },
   matchMedia: () => ({ matches: perangkat.standalone }),
   get navigator() { return { userAgent: perangkat.userAgent, platform: 'Linux', maxTouchPoints: 0 }; },
   localStorage: {

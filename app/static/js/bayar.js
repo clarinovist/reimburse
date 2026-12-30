@@ -19,18 +19,27 @@ const kerangka = (kiri, kanan) => el('div', {},
     el('section', { class: 'panel panel-bukti' }, kiri),
     el('section', { class: 'isian' }, el('div', { class: 'panel kartu' }, kanan))));
 
-// Semua pengeluaran yang cocok dengan `saring`, beserta notanya, urut dari yang tertua.
-function pengeluaranDari(nota, saring) {
-  const semua = nota.flatMap((n) => n.pengeluaran.filter(saring).map((k) => ({ ...k, nota: n })));
+// Semua pengeluaran yang cocok dengan `saring`, beserta notanya (null untuk ongkir tanpa nota),
+// urut dari yang tertua.
+function pengeluaranDari({ nota, ongkir }, saring) {
+  const semua = [
+    ...nota.flatMap((n) => n.pengeluaran.filter(saring).map((k) => ({ ...k, nota: n }))),
+    ...ongkir.filter(saring).map((k) => ({ ...k, nota: null })),
+  ];
   const kunci = (k) => k.tanggal ?? '9999';
   return [...semua].sort((a, b) => kunci(a).localeCompare(kunci(b)) || a.id - b.id);
 }
 
+const tujuanKeluar = (k) => (k.nota ? `#/nota/${k.nota.id}` : `#/ongkir/${k.id}`);
+
 function infoKeluar(k) {
-  const rinci = [nomorPembelian(k.nota), namaKeluar(k), tanggalPendek(k.tanggal)].join(', ');
+  const judul = k.nota ? namaToko(k.nota.toko) : 'Ongkir, tanpa nota';
+  const rinci = k.nota
+    ? [nomorPembelian(k.nota), namaKeluar(k), tanggalPendek(k.tanggal)]
+    : [k.penerima, k.catatan, tanggalPendek(k.tanggal)];
   return el('span', { class: 'info' },
-    el('span', { class: 'toko' }, namaToko(k.nota.toko)),
-    el('span', { class: 'barang' }, rinci));
+    el('span', { class: 'toko' }, judul),
+    el('span', { class: 'barang' }, rinci.filter(Boolean).join(', ')));
 }
 
 function formulirBukti(bayar) {
@@ -72,8 +81,8 @@ function hitungPilihan(isi, belum, pilihan) {
 
 // Yang belum layak (nota atau buktinya belum diperiksa) tidak bisa dicentang.
 function barisBelumLayak(k) {
-  return el('a', { class: 'centang', href: `#/nota/${k.nota.id}` }, infoKeluar(k),
-    el('span', { class: 'tanda' }, k.diperiksa ? 'Periksa dulu notanya' : 'Periksa dulu buktinya'));
+  return el('a', { class: 'centang', href: tujuanKeluar(k) }, infoKeluar(k),
+    el('span', { class: 'tanda' }, k.diperiksa && k.nota ? 'Periksa dulu notanya' : 'Periksa dulu buktinya'));
 }
 
 function barisCentang(k, dicentang, ubah) {
@@ -107,7 +116,7 @@ async function layarSelesai(hasil, jumlah, konteks) {
     [api('api/ringkasan'), api(`api/pembayaran/${hasil.id}`)]);
   const selisih = hasil.selisih ? ` ${kalimatSelisih(hasil.selisih)}.` : '';
   const clear = rinci.nota.every((n) => n.status === 'sudah');
-  const tab = rinci.nota.some((n) => n.status === 'sudah') ? 'sudah' : 'belum';
+  const tab = rinci.ongkir.length || rinci.nota.some((n) => n.status === 'sudah') ? 'sudah' : 'belum';
   return el('main', { class: 'tengah panel' },
     el('div', { class: 'cap' }, clear ? 'Clear' : 'Diganti'),
     el('h1', {}, `${jumlah} pembayaran sudah diganti kakak`),
@@ -211,8 +220,8 @@ function halamanTerpasang(bayar, konteks) {
   const kiri = [kepalaBukti(), fotoBukti(bayar),
     el('div', { class: 'total-besar' }, rupiah(bayar.nominal)),
     el('p', {}, `${tanggalPendek(bayar.tanggal)}${bayar.catatan ? `. ${bayar.catatan}` : ''}`)];
-  const daftar = pengeluaranDari(bayar.nota, (k) => k.pembayaran_id === bayar.id)
-    .map((k) => el('a', { class: 'centang', href: `#/nota/${k.nota.id}` },
+  const daftar = pengeluaranDari(bayar, (k) => k.pembayaran_id === bayar.id)
+    .map((k) => el('a', { class: 'centang', href: tujuanKeluar(k) },
       infoKeluar(k), el('span', { class: 'angka' }, rupiah(k.nominal))));
   const kanan = [
     el('h2', {}, `${bayar.jumlah_pengeluaran} pembayaran sudah diganti`),
@@ -229,8 +238,8 @@ function halamanTerpasang(bayar, konteks) {
 export async function halamanBayar(nomor, konteks) {
   const bayar = await api(`api/pembayaran/${nomor}`);
   if (bayar.jumlah_pengeluaran) return halamanTerpasang(bayar, konteks);
-  const [nota, usul] = await Promise.all(
-    [api('api/nota'), api(`api/pembayaran/${nomor}/usulan`)]);
-  const belum = pengeluaranDari(nota, (k) => !k.pembayaran_id);
+  const [nota, ongkir, usul] = await Promise.all(
+    [api('api/nota'), api('api/ongkir'), api(`api/pembayaran/${nomor}/usulan`)]);
+  const belum = pengeluaranDari({ nota, ongkir }, (k) => !k.pembayaran_id);
   return halamanCocokkan(bayar, belum, usul, konteks);
 }

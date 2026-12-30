@@ -17,6 +17,12 @@ export const nomorPembelian = (nota) => `Pembelian ${nota.id}`;
 
 export const folderPembelian = (nota) => `pembelian/${String(nota.id).padStart(4, '0')}`;
 
+// Yang sudah tertutup ke toko: uang dari pengguna ditambah potongan deposit.
+export const sudahDibayar = (nota) => nota.dibayar + (nota.potong_deposit ?? 0);
+
+// Nota yang lunas lewat deposit dan tidak pernah ada yang diganti kakak.
+export const lewatDeposit = (nota) => nota.status === 'sudah' && nota.potong_deposit > 0 && !nota.sudah_diganti;
+
 // Bukti bayar yang diunggah, tanpa pengeluaran otomatis.
 export const buktiBayar = (nota) => nota.pengeluaran.filter((k) => k.jenis === 'bayar' && !k.otomatis);
 
@@ -35,6 +41,7 @@ export function namaKeluar(k) {
 
 // "Belum", "Sebagian", atau tanggal reimburse terakhir bila sudah semua.
 export function kapanDiganti(nota) {
+  if (lewatDeposit(nota)) return 'Dari deposit';
   if (nota.status === 'sudah') return tanggalPendek(nota.tanggal_reimburse);
   return nota.sudah_diganti > 0 ? 'Sebagian' : 'Belum';
 }

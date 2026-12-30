@@ -2,9 +2,11 @@
 import { api } from './api.js';
 import { el } from './dom.js';
 import { ajakanPasang } from './pasang.js';
+import { catatUang } from './catat.js';
+import { daftarSaldo, kartuPegang } from './saldo.js';
 import {
   kalimatSelisih, kapanDiganti, kurangKeToko, namaBarang, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
-  tanggalPendek,
+  sudahDibayar, tanggalPendek,
 } from './format.js';
 
 const TAB = [['belum', 'Belum'], ['perlu_dicek', 'Perlu dicek'], ['sudah', 'Sudah'], ['bayar', 'Reimburse']];
@@ -15,24 +17,35 @@ export function pilihTab(baru) {
   tab = baru;
 }
 
-const tombolTambah = () => [
+const tombolTambah = (catat) => [
   el('a', { class: 'tombol utama', href: '#/unggah/nota' }, 'Unggah nota'),
-  el('a', { class: 'tombol', href: '#/unggah/reimburse' }, 'Catat reimburse'),
+  catat.tombol(),
 ];
 
-const judulHalaman = () => el('div', { class: 'judul-baris' },
+const judulHalaman = (catat) => el('div', { class: 'judul-baris' },
   el('h1', {}, 'Daftar nota', el('span', { class: 'titik', 'aria-hidden': 'true' }, '.')),
-  el('div', { class: 'judul-aksi hanya-pc' }, tombolTambah()));
+  el('div', { class: 'judul-aksi hanya-pc' }, tombolTambah(catat)));
 
-function ringkasanAtas(ringkasan, nota) {
-  const menunggu = nota.flatMap((n) => n.pengeluaran).filter((k) => k.layak).length;
-  const keterangan = menunggu
-    ? `${menunggu} pembayaran, sudah termasuk ongkir` : 'Tidak ada yang menunggu diganti';
+function keteranganAngka(menunggu, talangan) {
+  const bagian = [
+    menunggu ? `${menunggu} pembayaran, sudah termasuk ongkir` : null,
+    talangan > 0 ? `Termasuk talangan deposit ${rupiah(talangan)}` : null,
+  ].filter(Boolean);
+  return bagian.join('. ') || 'Tidak ada yang menunggu diganti';
+}
+
+function ringkasanAtas(ringkasan, { nota, ongkir }) {
+  const menunggu = [...nota.flatMap((n) => n.pengeluaran), ...ongkir].filter((k) => k.layak).length;
   return el('section', { class: 'kartu-angka' },
     el('h2', {}, 'Belum direimburse'),
     el('div', { class: 'angka-besar' }, rupiah(ringkasan.total_belum)),
-    el('p', {}, keterangan));
+    el('p', {}, keteranganAngka(menunggu, ringkasan.talangan_deposit)));
 }
+
+// Kartu angka dan uang yang dipegang: berjajar di PC, bertumpuk di HP.
+const kartuAtas = (ringkasan, data, pemasok) => el('div', { class: 'kartu-atas' },
+  ringkasanAtas(ringkasan, data),
+  pemasok.filter((p) => p.pegang > 0).map((p) => kartuPegang(p, `Untuk deposit ke ${p.nama}.`)));
 
 // Baris ringkas di bawah nama toko, hanya untuk HP.
 function infoRingkas(nota) {
@@ -46,7 +59,8 @@ function infoRingkas(nota) {
 // "Dibayar X, kurang Y" untuk nota yang belum lunas dibayar ke toko.
 function kurangBayar(nota) {
   const kurang = kurangKeToko(nota);
-  return kurang ? el('span', { class: 'kurang' }, `Dibayar ${ribuan(nota.dibayar)}, kurang ${ribuan(kurang)}`) : null;
+  return kurang
+    ? el('span', { class: 'kurang' }, `Dibayar ${ribuan(sudahDibayar(nota))}, kurang ${ribuan(kurang)}`) : null;
 }
 
 function selNama(tujuan, judul, ...keterangan) {
@@ -62,12 +76,34 @@ function barisNota(nota) {
       el('span', { class: 'barang' }, `${nomorPembelian(nota)}${barang ? `: ${barang}` : ''}`),
       el('span', { class: 'barang hanya-hp' }, infoRingkas(nota)),
       kurangBayar(nota),
+      nota.potong_deposit > 0 && nota.lunas ? el('span', { class: 'lewat-deposit' }, 'Dibayar dari deposit') : null,
       belumDiperiksa ? el('span', { class: 'tanda' }, 'Ada bukti yang belum diperiksa') : null),
     el('td', { class: 'lain' }, tanggalPendek(nota.tanggal, 'Belum diisi')),
     el('td', { class: 'lain' }, kapanDiganti(nota)),
     el('td', { class: 'lain kanan' }, nota.total === null ? '-' : ribuan(nota.total)),
     el('td', { class: 'angka' }, rupiah(nota.belum_diganti)));
 }
+
+// Ongkir tanpa nota di tabel yang sama dengan pembelian.
+function barisOngkir(k) {
+  const sudah = k.status === 'sudah' ? tanggalPendek(k.tanggal_reimburse) : 'Belum';
+  const rinci = [k.penerima, k.catatan].filter(Boolean).join(', ');
+  return el('tr', {},
+    selNama(`#/ongkir/${k.id}`, 'Ongkir',
+      el('span', { class: 'barang' }, `${rinci ? `${rinci}, ` : ''}tanpa nota`),
+      el('span', { class: 'barang hanya-hp' }, tanggalPendek(k.tanggal)),
+      k.status === 'perlu_dicek' ? el('span', { class: 'tanda' }, 'Belum diperiksa') : null),
+    el('td', { class: 'lain' }, tanggalPendek(k.tanggal, 'Belum diisi')),
+    el('td', { class: 'lain' }, sudah),
+    el('td', { class: 'lain kanan' }, k.nominal === null ? '-' : ribuan(k.nominal)),
+    el('td', { class: 'angka' }, rupiah(k.layak ? k.nominal : 0)));
+}
+
+// Pembelian dan ongkir satu urutan tanggal; yang belum bertanggal di atas.
+const gabungDaftar = ({ nota, ongkir }) => [
+  ...nota.map((n) => ({ status: n.status, tanggal: n.tanggal, baris: () => barisNota(n) })),
+  ...ongkir.map((k) => ({ status: k.status, tanggal: k.tanggal, baris: () => barisOngkir(k) })),
+].sort((a, b) => (a.tanggal ?? '').localeCompare(b.tanggal ?? ''));
 
 function barisBayar(bayar) {
   const status = bayar.jumlah_pengeluaran
@@ -88,12 +124,12 @@ function tabel(judulKolom, baris) {
     el('tbody', {}, baris));
 }
 
-const isiDaftar = ({ nota, bayar }) => (tab === 'bayar'
+const isiDaftar = ({ butir, bayar }) => (tab === 'bayar'
   ? tabel(['Reimburse', 'Tanggal', 'Nominal'], bayar.map(barisBayar))
-  : tabel(KOLOM, nota.filter((n) => n.status === tab).map(barisNota)));
+  : tabel(KOLOM, butir.filter((b) => b.status === tab).map((b) => b.baris())));
 
 function deretTab(data, ganti) {
-  const jumlah = (id) => (id === 'bayar' ? data.bayar.length : data.nota.filter((n) => n.status === id).length);
+  const jumlah = (id) => (id === 'bayar' ? data.bayar.length : data.butir.filter((b) => b.status === id).length);
   return TAB.map(([id, nama]) => el('button', {
     type: 'button', class: 'section-button', 'aria-pressed': String(tab === id), onclick: () => ganti(id),
   }, `${nama} (${jumlah(id)})`));
@@ -112,12 +148,22 @@ function isiUtama(data) {
   return wadah;
 }
 
+// Tab pertama: yang perlu dicek hanya bila tidak ada lagi yang belum diganti.
+function tabAwal(butir) {
+  const ada = (status) => butir.some((b) => b.status === status);
+  return !ada('belum') && ada('perlu_dicek') ? 'perlu_dicek' : 'belum';
+}
+
 export async function halamanBeranda() {
-  const [ringkasan, nota, bayar] = await Promise.all(
-    [api('api/ringkasan'), api('api/nota'), api('api/pembayaran')]);
-  if (!tab) tab = !ringkasan.jumlah_belum && ringkasan.jumlah_perlu_dicek ? 'perlu_dicek' : 'belum';
+  const [ringkasan, nota, bayar, ongkir, pemasok] = await Promise.all(
+    ['api/ringkasan', 'api/nota', 'api/pembayaran', 'api/ongkir', 'api/pemasok'].map((jalur) => api(jalur)));
+  const butir = gabungDaftar({ nota, ongkir });
+  if (!tab) tab = tabAwal(butir);
+  const catat = catatUang();
   return el('div', {},
     el('main', { class: 'beranda' },
-      ajakanPasang(), judulHalaman(), ringkasanAtas(ringkasan, nota), isiUtama({ nota, bayar })),
-    el('nav', { class: 'nav-bawah hanya-hp', 'aria-label': 'Tambah' }, tombolTambah()));
+      ajakanPasang(), judulHalaman(catat), kartuAtas(ringkasan, { nota, ongkir }, pemasok),
+      pemasok.length ? daftarSaldo(pemasok) : null, isiUtama({ butir, bayar })),
+    el('nav', { class: 'nav-bawah hanya-hp', 'aria-label': 'Tambah' }, tombolTambah(catat)),
+    catat.dialog);
 }

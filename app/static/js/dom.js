@@ -23,17 +23,26 @@ export function bidang(label, atribut, catatan = null) {
   return { kotak, input };
 }
 
+// Satu baris daftar: judul dan keterangan di kiri, angka di kanan. Tanpa `href` tidak bisa diketuk.
+export function barisRingkas({ href = null, judul, keterangan, angka, tanda = null, kelas = '' }) {
+  return el(href ? 'a' : 'div', { class: `baris-ringkas ${kelas}`.trim(), href },
+    el('span', { class: 'info' }, el('span', { class: 'toko' }, judul),
+      el('span', { class: 'barang' }, keterangan), tanda),
+    el('span', { class: 'angka' }, angka));
+}
+
 // Baris di bawah kepala aplikasi: tombol kembali, dan di HP judul halaman.
 // `saatMundur` mengembalikan true bila sudah menangani sendiri (mis. menutup form).
-export function kepalaHalaman(judul, saatMundur = () => false) {
+export function kepalaHalaman(judul, saatMundur = () => false,
+  { tujuan = '#/', label = 'Kembali ke daftar' } = {}) {
   const teks = el('strong', { class: 'judul-halaman hanya-hp' }, judul);
   const onclick = (kejadian) => {
     if (saatMundur()) kejadian.preventDefault();
   };
   const simpul = el('nav', { class: 'jejak', 'aria-label': 'Halaman' },
-    el('a', { class: 'kembali', href: '#/', onclick },
+    el('a', { class: 'kembali', href: tujuan, onclick },
       el('span', { class: 'panah', 'aria-hidden': 'true' }, '‹'),
-      el('span', { class: 'teks-kembali' }, 'Kembali ke daftar')),
+      el('span', { class: 'teks-kembali' }, label)),
     teks);
   return { simpul, ubahJudul: (baru) => { teks.textContent = baru; } };
 }

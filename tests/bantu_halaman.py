@@ -22,13 +22,23 @@ def jalankan(naskah):
 
 _NASKAH = """
 const { dom, perangkat, tunggu } = await import(DOM);
+// Kunci "METODE jalur" menang atas "jalur"; nilainya boleh Promise untuk jawaban yang lambat.
 const jawaban = { 'api/saya': [401, { pesan: 'Belum masuk.' }],
   'api/ringkasan': [200, { total_belum: 1000, jumlah_belum: 1, jumlah_perlu_dicek: 0 }],
-  'api/nota': [200, []], 'api/pembayaran': [200, []] };
+  'api/nota': [200, []], 'api/pembayaran': [200, []], 'api/ongkir': [200, []], 'api/pemasok': [200, []] };
 const pindah = [];
-globalThis.location = { hash: '', assign: (ke) => pindah.push(ke), replace: (ke) => pindah.push(ke) };
-globalThis.fetch = async (jalur) => {
-  const [status, isi] = jawaban[jalur];
+const permintaan = [];
+let alamat = '';
+// Seperti browser: mengganti hash memicu `hashchange`.
+globalThis.location = {
+  get hash() { return alamat; },
+  set hash(baru) { alamat = baru; setTimeout(() => globalThis.picuJendela('hashchange')); },
+  assign: (ke) => pindah.push(ke), replace: (ke) => pindah.push(ke),
+};
+globalThis.fetch = async (jalur, opsi = {}) => {
+  const metode = opsi.method ?? 'GET';
+  permintaan.push([metode, jalur, opsi.body ? JSON.parse(opsi.body) : null]);
+  const [status, isi] = await (jawaban[`${metode} ${jalur}`] ?? jawaban[jalur]);
   return { ok: status < 400, status, json: async () => isi };
 };
 console.warn = () => {};

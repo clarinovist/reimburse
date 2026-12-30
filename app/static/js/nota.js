@@ -1,6 +1,6 @@
 // Halaman satu pembelian: periksa nota, rincian, form bukti bayar dan ongkir, serta layar unggahnya di satu tempat,
 // supaya isian nota yang belum disimpan tetap ada saat berpindah.
-import { GalatApi, api } from './api.js';
+import { GalatApi, api, kirim } from './api.js';
 import { dengar } from './antrean.js';
 import { el, kepalaHalaman } from './dom.js';
 import { pilihTab } from './beranda.js';
@@ -19,10 +19,10 @@ async function muatBayar(nota) {
 }
 
 async function muatData(nomor) {
-  const semua = await api('api/nota');
+  const [semua, pemasok] = await Promise.all([api('api/nota'), api('api/pemasok')]);
   const nota = semua.find((n) => n.id === nomor);
   if (!nota) throw new GalatApi(404, { pesan: 'Pembelian tidak ditemukan.' });
-  return { nota, semua, bayar: await muatBayar(nota) };
+  return { nota, semua, pemasok, bayar: await muatBayar(nota) };
 }
 
 function kerangka() {
@@ -69,6 +69,25 @@ function aksiData({ baca, ubah, aksi, konteks }) {
       ubah({ data: { ...baca().data, nota, semua }, formulir: null });
       konteks.kotor = false;
       aksi().rinci();
+      // Total yang berubah bisa mengecilkan potongan, jadi saldo supplier ikut berubah.
+      if (baca().data.pemasok.length) aksi().segarkanSaldo().catch(konteks.galat);
+    },
+  };
+}
+
+// Menggambar ulang hanya bila rincian masih tampil, supaya isian di form lain tidak hilang.
+function aksiDeposit({ baca, ubah, aksi, bagian }) {
+  const gambarUlang = () => bagian.rinci.hidden || aksi().rinci();
+  return {
+    segarkanSaldo: async () => {
+      const pemasok = await api('api/pemasok');
+      ubah({ data: { ...baca().data, pemasok } });
+      gambarUlang();
+    },
+    potong: async (pemasokId) => {
+      aksi().perbarui(await kirim('PUT', `api/nota/${baca().data.nota.id}/deposit`, { pemasok_id: pemasokId }));
+      await aksi().muat();
+      gambarUlang();
     },
   };
 }
@@ -142,7 +161,7 @@ function halamanPembelian(awal, konteks) {
     aksi: () => aksi,
     konteks, bagian, ganti,
   };
-  aksi = { ...aksiData(ruang), ...aksiTampil(ruang), ...aksiDokumen(ruang) };
+  aksi = { ...aksiData(ruang), ...aksiDeposit(ruang), ...aksiTampil(ruang), ...aksiDokumen(ruang) };
   pantauUnggahan(ruang);
   if (awal.nota.diperiksa) aksi.rinci();
   else aksi.periksa();

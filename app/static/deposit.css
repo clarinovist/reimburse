@@ -1,0 +1,38 @@
+/* Deposit dan ongkir: dialog Catat uang, kartu titipan, daftar saldo dan riwayat, potongan nota. */
+.sempit { max-width: 720px; }
+.sempit > .kartu-angka { max-width: none; min-height: 0; }
+.sempit > .deret-tombol > .tombol { flex: 1 1 200px; }
+.sempit > .isian { margin-top: 16px; }
+
+.kartu-atas { display: flex; flex-wrap: wrap; align-items: stretch; column-gap: 20px; }
+.kartu-atas > * { flex: 0 1 360px; }
+
+.lembar { width: min(400px, calc(100% - 32px)); max-height: 85vh; padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 18px 48px var(--shadow); }
+.lembar::backdrop { background: rgba(16, 46, 48, .5); }
+.lembar-isi { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
+.lembar .tombol { min-height: 48px; }
+
+.kartu-titipan { max-width: 360px; margin-bottom: 24px; padding: 18px 22px; border: 1px solid #ebd8a8; border-radius: var(--radius); background: #fff4dc; color: #735121; }
+.kartu-titipan h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.kartu-titipan .angka-besar { margin: 8px 0; }
+.kartu-titipan .tombol { margin-top: 8px; }
+.sempit > .kartu-titipan { max-width: none; }
+
+.daftar-saldo { margin-bottom: 22px; padding: 16px 16px 4px; }
+.baris-ringkas { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); color: var(--ink); font-size: 13px; text-decoration: none; }
+.baris-ringkas:last-child { border-bottom: 0; }
+.baris-ringkas .info { flex: 1; min-width: 0; }
+.lewat-deposit { display: inline-block; margin-top: 3px; padding: 2px 8px; border-radius: 5px; background: #d9ebde; color: #286b43; font-size: 11px; font-weight: 600; }
+
+.tautan-supplier { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; overflow-wrap: anywhere; }
+.tawaran-potong { margin-top: 8px; }
+.tawaran-potong > .tombol.lebar { margin-top: 8px; overflow-wrap: anywhere; }
+
+@media (max-width: 767px) {
+  .lembar { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+  .lembar-isi { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .kartu-atas { display: block; }
+  .kartu-titipan { max-width: none; margin-bottom: 18px; padding: 16px 15px; }
+  .kartu-titipan h2 { font-size: 13px; }
+  .lewat-deposit { font-size: 12px; }
+}

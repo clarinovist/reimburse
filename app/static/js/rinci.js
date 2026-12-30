@@ -2,10 +2,11 @@
 import { el } from './dom.js';
 import { sesiKini } from './api.js';
 import {
-  buktiBayar, folderPembelian, kalimatPeringatan, kurangKeToko, namaToko, nomorPembelian, ongkirNota, ribuan, rupiah,
-  tampilBanyak, tanggalPendek,
+  buktiBayar, folderPembelian, kalimatPeringatan, kurangKeToko, lewatDeposit, namaToko, nomorPembelian, ongkirNota,
+  ribuan, rupiah, tampilBanyak, tanggalPendek,
 } from './format.js';
 import { aturLunas, hapusPengeluaran, hapusSuratJalan } from './pengeluaran.js';
+import { bagianDeposit } from './potong.js';
 
 const tombol = (teks, aksi, kelas = 'garis', label = null) => el('button',
   { type: 'button', class: `tombol ${kelas}`, onclick: aksi, 'aria-label': label }, teks);
@@ -65,7 +66,7 @@ function barisKeluar(k, nama, pakai) {
 
 // [kalimat, teks tombol, aksi] untuk selisih antara total nota dan yang ditransfer.
 function selisihBayar(nota, bukti, pakai) {
-  if (!bukti.length || bukti.some((k) => !k.diperiksa)) return null;
+  if ((!bukti.length && !nota.potong_deposit) || bukti.some((k) => !k.diperiksa)) return null;
   if (nota.anggap_lunas && nota.sisa > 0) {
     return [`Dianggap lunas, beda ${rupiah(nota.sisa)}`, 'Batalkan', () => pakai.lunas(false)];
   }
@@ -80,18 +81,25 @@ function ketTanpaBukti(otomatis) {
   return 'Dianggap lunas, tanpa bukti. Kalau dicicil, unggah tiap bukti bayarnya.';
 }
 
-function bagianBayar(nota, pakai) {
+function tombolBukti(nota, pakai) {
+  const tambah = () => pakai.unggah('bayar');
+  if (buktiBayar(nota).length) return nota.lunas ? null : tombol('Tambah bukti bayar', tambah);
+  const otomatis = nota.pengeluaran.find((k) => k.otomatis);
+  const tertutup = otomatis?.pembayaran_id || (nota.potong_deposit > 0 && nota.lunas);
+  return tertutup ? null : tombol('Unggah bukti bayar', tambah);
+}
+
+function bagianBayar(nota, pakai, deposit) {
   const bukti = buktiBayar(nota);
   const otomatis = nota.pengeluaran.find((k) => k.otomatis);
   const selisih = selisihBayar(nota, bukti, pakai);
-  const tambah = () => pakai.unggah('bayar');
   return bagian('Bukti bayar ke toko',
-    bukti.length ? null : el('p', {}, ketTanpaBukti(otomatis)),
+    bukti.length || nota.potong_deposit ? null : el('p', {}, ketTanpaBukti(otomatis)),
     bukti.map((k) => barisKeluar(k, `Bayar ke-${k.urutan}`, pakai)),
+    deposit,
     selisih ? el('div', { class: 'tawar kurang-bayar' }, el('strong', {}, selisih[0]),
       selisih[1] ? tombol(selisih[1], selisih[2], 'polos') : null) : null,
-    !bukti.length && !otomatis?.pembayaran_id ? tombol('Unggah bukti bayar', tambah) : null,
-    bukti.length && !nota.lunas ? tombol('Tambah bukti bayar', tambah) : null);
+    tombolBukti(nota, pakai));
 }
 
 function bagianOngkir(nota, pakai) {
@@ -103,7 +111,14 @@ function bagianOngkir(nota, pakai) {
   return bagian('Ongkir', barisKeluar(item, item.penerima ? 'Jasa angkut' : 'Ongkir', pakai));
 }
 
+// Nota yang lunas lewat deposit tidak ditagih, jadi tidak disebut "sudah diganti".
+const kotakDeposit = (nota) => el('section', { class: 'tagihan sudah', 'aria-label': 'Total' },
+  el('strong', {}, 'Dibayar dari deposit'),
+  el('div', { class: 'total-besar' }, rupiah(nota.potong_deposit)),
+  el('p', {}, 'Nota ini lewat deposit, jadi tidak ditagih ke kakak.'));
+
 function kotakJumlah(nota) {
+  if (lewatDeposit(nota)) return kotakDeposit(nota);
   const sudah = nota.status === 'sudah';
   const kurang = kurangKeToko(nota);
   const rinci = (teks, angka) => el('div', { class: 'baris-jumlah' }, el('span', {}, teks), el('strong', {}, rupiah(angka)));
@@ -111,7 +126,9 @@ function kotakJumlah(nota) {
     el('strong', {}, sudah ? 'Sudah diganti kakak' : 'Belum diganti kakak'),
     el('div', { class: 'total-besar' }, rupiah(sudah ? nota.sudah_diganti : nota.belum_diganti)),
     !sudah && (nota.sudah_diganti > 0 || kurang > 0) ? el('div', { class: 'ringkas' },
-      rinci('Sudah diganti kakak', nota.sudah_diganti), rinci('Kurang bayar ke toko', kurang)) : null,
+      nota.potong_deposit > 0 ? rinci('Dibayar dari deposit', nota.potong_deposit) : null,
+      nota.sudah_diganti > 0 || !nota.potong_deposit ? rinci('Sudah diganti kakak', nota.sudah_diganti) : null,
+      rinci('Kurang bayar ke toko', kurang)) : null,
     nota.pengeluaran.some((k) => !k.diperiksa)
       ? el('p', {}, 'Ada bukti yang belum diperiksa, belum ikut dihitung.') : null);
 }
@@ -132,6 +149,7 @@ function tombolLanjut(nota, semua) {
 }
 
 function statusNota(nota) {
+  if (lewatDeposit(nota)) return 'Dibayar dari deposit';
   if (nota.status === 'sudah') return `Sudah direimburse ${tanggalPendek(nota.tanggal_reimburse)}`;
   if (nota.status === 'perlu_dicek') return 'Perlu dicek';
   return nota.sudah_diganti > 0 ? 'Baru sebagian yang diganti' : 'Belum direimburse';
@@ -144,7 +162,7 @@ function riwayat({ diunggah, diubah }) {
     `${apa} oleh ${akun}, ${tanggalPendek(waktu.slice(0, 10))}`));
 }
 
-export function rinciPembelian({ nota, semua, bayar }, aksi, konteks) {
+export function rinciPembelian({ nota, semua, bayar, pemasok }, aksi, konteks) {
   const gambarUlang = (baru) => {
     aksi.perbarui(baru);
     aksi.rinci();
@@ -161,7 +179,7 @@ export function rinciPembelian({ nota, semua, bayar }, aksi, konteks) {
       el('p', {}, `${namaToko(nota.toko)}, nota ${tanggalPendek(nota.tanggal)}. ${statusNota(nota)}.`),
       riwayat(nota.jejak)),
     bagianNota(nota, aksi), bagianSuratJalan(nota, pakai),
-    bagianBayar(nota, pakai), bagianOngkir(nota, pakai),
+    bagianBayar(nota, pakai, bagianDeposit(nota, pemasok, aksi.potong, konteks)), bagianOngkir(nota, pakai),
     kotakJumlah(nota), buktiReimburse(bayar),
     el('p', { class: 'folder' }, `Folder foto: ${folderPembelian(nota)}`),
     tombolLanjut(nota, semua));
