@@ -79,7 +79,8 @@ hasil.kakak = lembar('Kakak bayar').pilihan;
 hasil.teks = teks();
 """, {"api/pemasok": [pemasok()]})
 
-    assert hasil["kamu"] == [["Ongkir", "#/unggah/ongkir"], ["Jasa", "#/unggah/jasa"],
+    assert hasil["kamu"] == [["Bayar supplier (unggah nota)", "#/unggah/nota"],
+                             ["Ongkir", "#/unggah/ongkir"], ["Jasa", "#/unggah/jasa"],
                              [f"Deposit ke {SUPPLIER}", "#/unggah/deposit/1/keluar"],
                              ["Supplier baru", "#/deposit"]]
     assert hasil["kakak"] == [["Reimburse talanganmu", "#/unggah/reimburse"],
@@ -94,7 +95,8 @@ hasil.kamu = lembar('Kamu bayar').pilihan;
 hasil.kakak = lembar('Kakak bayar').pilihan;
 """)
 
-    assert hasil["kamu"] == [["Ongkir", "#/unggah/ongkir"], ["Jasa", "#/unggah/jasa"],
+    assert hasil["kamu"] == [["Bayar supplier (unggah nota)", "#/unggah/nota"],
+                             ["Ongkir", "#/unggah/ongkir"], ["Jasa", "#/unggah/jasa"],
                              ["Deposit ke supplier", "#/deposit"]]
     assert hasil["kakak"] == [["Reimburse talanganmu", "#/unggah/reimburse"],
                               ["Titipan deposit untuk supplier", "#/deposit"]]
