@@ -9,6 +9,7 @@ from pydantic import Field, StrictInt
 
 MAKS_RUPIAH = 10_000_000_000
 MAKS_ID = 2**62
+MAKS_CATATAN = 500
 TAHUN_MIN = 2000
 TAHUN_MAKS = 2100
 

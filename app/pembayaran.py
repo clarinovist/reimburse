@@ -7,18 +7,17 @@ from pathlib import Path
 from fastapi import APIRouter, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from app import cocok, db, jejak, nota, penyimpanan
+from app import cocok, db, jejak, nota, pengeluaran, penyimpanan
 from app.akses import AKUN_LOKAL, pelaku
 from app.baca import DraftBukti, baca_bukti
 from app.galat import GalatAplikasi, tidak_ditemukan
-from app.nilai import MAKS_RUPIAH, Nomor, tanggal_sah
+from app.nilai import MAKS_CATATAN, MAKS_RUPIAH, Nomor, tanggal_sah
 from app.uang import PENGELUARAN
 from app.unggah import (NomorJalur, baca_draf, sisipkan_induk,
                         terima_foto)
 
 router = APIRouter()
 
-MAKS_CATATAN = 500
 MAKS_PILIHAN = 1000
 
 _PILIH = (
@@ -173,7 +172,8 @@ def lihat_daftar(permintaan: Request) -> list[dict]:
 @router.get("/api/pembayaran/{nomor}")
 def lihat_satu(permintaan: Request, nomor: NomorJalur) -> dict:
     with db.buka(_berkas_db(permintaan)) as kon:
-        return {**ambil(kon, nomor), "nota": nota.milik_pembayaran(kon, nomor)}
+        return {**ambil(kon, nomor), "nota": nota.milik_pembayaran(kon, nomor),
+                "ongkir": pengeluaran.lepas_milik(kon, nomor)}
 
 
 @router.post("/api/pembayaran", status_code=201)

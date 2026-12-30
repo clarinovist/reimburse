@@ -22,7 +22,7 @@ BATAS_BACA = 10
 MAKS_PERCOBAAN = 2
 GALAT_R2 = (BotoCoreError, ClientError, OSError)
 # Bucket yang sama memuat cadangan database, jadi hanya nama foto yang dilayani.
-_NAMA_FOTO = re.compile(r"(pembelian|reimburse)/[0-9]{4,}/[a-z0-9-]+\.jpg")
+_NAMA_FOTO = re.compile(r"(pembelian|reimburse|ongkir|deposit)/[0-9]{4,}/[a-z0-9-]+\.jpg")
 
 
 def buat_klien(server: PengaturanServer) -> Any:

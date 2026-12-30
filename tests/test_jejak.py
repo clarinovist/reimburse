@@ -84,6 +84,12 @@ def test_semua_rute_pengubah_tercakup_skenario_di_atas(server):
         ("DELETE", "/api/pembayaran/{nomor}"),
         ("POST", "/api/pembayaran/{nomor}/pasang"),
         ("POST", "/api/pembayaran/{nomor}/batal"),
+        # Skenarionya di test_ongkir.py, test_deposit.py, dan test_potong.py.
+        ("POST", "/api/ongkir"), ("POST", "/api/ongkir/tunai"),
+        ("POST", "/api/pemasok"), ("PUT", "/api/pemasok/{nomor}"),
+        ("POST", "/api/pemasok/{nomor}/deposit"),
+        ("PUT", "/api/deposit/{nomor}"), ("DELETE", "/api/deposit/{nomor}"),
+        ("PUT", "/api/nota/{nomor}/deposit"),
     }
 
 
@@ -134,7 +140,7 @@ def test_jejak_gagal_membatalkan_perubahan(aplikasi, klien, monkeypatch):
 
 
 @pytest.mark.parametrize("ulang", [1, 2])
-def test_database_versi_1_lama_mendapat_tabel_jejak(klien, pengaturan, ulang):
+def test_database_tanpa_tabel_jejak_mendapatkannya(klien, pengaturan, ulang):
     nomor = nota_jadi(klien, 100)
     bayar_jadi(klien, 100)
     with db.buka(pengaturan.berkas_db) as kon:
@@ -146,7 +152,7 @@ def test_database_versi_1_lama_mendapat_tabel_jejak(klien, pengaturan, ulang):
         buat_app(pengaturan)
 
     with db.buka(pengaturan.berkas_db) as kon:
-        assert kon.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert kon.execute("PRAGMA user_version").fetchone()[0] == 2
         assert sebelum == {t: [tuple(r) for r in kon.execute(f"SELECT * FROM {t}")]
                            for t in sebelum}
         assert kon.execute("SELECT COUNT(*) FROM jejak").fetchone()[0] == 0

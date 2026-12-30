@@ -7,7 +7,14 @@ from pathlib import Path
 
 BATAS_TUNGGU_KUNCI = 10
 
-# `{nama}` dipakai migrasi saat membangun ulang tabel nota.
+# Ditambahkan di versi 2. Migrasi memakai definisi yang sama untuk ALTER TABLE.
+KOLOM_DEPOSIT = {
+    "pemasok_id": "INTEGER REFERENCES pemasok (id)",
+    "potong_deposit": "INTEGER NOT NULL DEFAULT 0 CHECK (potong_deposit >= 0 "
+                      "AND (potong_deposit > 0) = (pemasok_id IS NOT NULL))",
+}
+
+# `{nama}` dipakai migrasi saat membangun ulang tabel.
 TABEL_NOTA = """
 CREATE TABLE IF NOT EXISTS {nama} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -19,7 +26,37 @@ CREATE TABLE IF NOT EXISTS {nama} (
     diperiksa INTEGER NOT NULL DEFAULT 0 CHECK (diperiksa IN (0, 1)),
     anggap_lunas INTEGER NOT NULL DEFAULT 0 CHECK (anggap_lunas IN (0, 1)),
     dibuat TEXT NOT NULL,
+""" + "".join(f"    {k} {v},\n" for k, v in KOLOM_DEPOSIT.items()) + """\
     CHECK (diperiksa = 0 OR (total IS NOT NULL AND total > 0 AND tanggal IS NOT NULL))
+)
+"""
+
+# nota_id kosong hanya untuk ongkir yang berdiri sendiri.
+TABEL_PENGELUARAN = """
+CREATE TABLE IF NOT EXISTS {nama} (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nota_id INTEGER REFERENCES nota (id) ON DELETE CASCADE,
+    jenis TEXT NOT NULL CHECK (jenis IN ('bayar', 'ongkir')),
+    urutan INTEGER NOT NULL,
+    cara TEXT NOT NULL CHECK (cara IN ('transfer', 'tunai')),
+    otomatis INTEGER NOT NULL DEFAULT 0 CHECK (otomatis IN (0, 1)),
+    nominal INTEGER,
+    tanggal TEXT,
+    penerima TEXT NOT NULL DEFAULT '',
+    foto TEXT,
+    sha256 TEXT UNIQUE,
+    diperiksa INTEGER NOT NULL DEFAULT 0 CHECK (diperiksa IN (0, 1)),
+    pembayaran_id INTEGER REFERENCES pembayaran (id),
+    dibuat TEXT NOT NULL,
+    catatan TEXT NOT NULL DEFAULT '',
+    UNIQUE (nota_id, jenis, urutan),
+    CHECK (nota_id IS NOT NULL OR jenis = 'ongkir'),
+    CHECK ((foto IS NULL) = (cara = 'tunai')),
+    CHECK ((foto IS NULL) = (sha256 IS NULL)),
+    CHECK (jenis = 'ongkir' OR cara = 'transfer' OR otomatis = 1),
+    CHECK (otomatis = 0 OR (jenis = 'bayar' AND cara = 'tunai' AND urutan = 0)),
+    CHECK (diperiksa = 0 OR (nominal IS NOT NULL AND nominal > 0 AND tanggal IS NOT NULL)),
+    CHECK (pembayaran_id IS NULL OR (diperiksa = 1 AND nominal > 0))
 )
 """
 
@@ -33,6 +70,27 @@ CREATE TABLE IF NOT EXISTS pembayaran (
     sha256 TEXT NOT NULL UNIQUE,
     dibuat TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pemasok (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nama TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (nama <> ''),
+    saldo_awal INTEGER NOT NULL DEFAULT 0 CHECK (saldo_awal >= 0),
+    tanggal_saldo_awal TEXT,
+    dibuat TEXT NOT NULL,
+    CHECK (saldo_awal = 0 OR tanggal_saldo_awal IS NOT NULL)
+);
+CREATE TABLE IF NOT EXISTS uang_deposit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pemasok_id INTEGER NOT NULL REFERENCES pemasok (id),
+    arah TEXT NOT NULL CHECK (arah IN ('masuk', 'keluar')),
+    nominal INTEGER,
+    tanggal TEXT,
+    foto TEXT NOT NULL,
+    sha256 TEXT NOT NULL UNIQUE,
+    diperiksa INTEGER NOT NULL DEFAULT 0 CHECK (diperiksa IN (0, 1)),
+    dibuat TEXT NOT NULL,
+    CHECK (diperiksa = 0 OR (nominal IS NOT NULL AND nominal > 0 AND tanggal IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS uang_deposit_pemasok ON uang_deposit (pemasok_id, arah);
 """ + TABEL_NOTA.format(nama="nota") + """;
 CREATE TABLE IF NOT EXISTS barang (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,29 +108,7 @@ CREATE TABLE IF NOT EXISTS surat_jalan (
     foto TEXT NOT NULL,
     dibuat TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS pengeluaran (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    nota_id INTEGER NOT NULL REFERENCES nota (id) ON DELETE CASCADE,
-    jenis TEXT NOT NULL CHECK (jenis IN ('bayar', 'ongkir')),
-    urutan INTEGER NOT NULL,
-    cara TEXT NOT NULL CHECK (cara IN ('transfer', 'tunai')),
-    otomatis INTEGER NOT NULL DEFAULT 0 CHECK (otomatis IN (0, 1)),
-    nominal INTEGER,
-    tanggal TEXT,
-    penerima TEXT NOT NULL DEFAULT '',
-    foto TEXT,
-    sha256 TEXT UNIQUE,
-    diperiksa INTEGER NOT NULL DEFAULT 0 CHECK (diperiksa IN (0, 1)),
-    pembayaran_id INTEGER REFERENCES pembayaran (id),
-    dibuat TEXT NOT NULL,
-    UNIQUE (nota_id, jenis, urutan),
-    CHECK ((foto IS NULL) = (cara = 'tunai')),
-    CHECK ((foto IS NULL) = (sha256 IS NULL)),
-    CHECK (jenis = 'ongkir' OR cara = 'transfer' OR otomatis = 1),
-    CHECK (otomatis = 0 OR (jenis = 'bayar' AND cara = 'tunai' AND urutan = 0)),
-    CHECK (diperiksa = 0 OR (nominal IS NOT NULL AND nominal > 0 AND tanggal IS NOT NULL)),
-    CHECK (pembayaran_id IS NULL OR (diperiksa = 1 AND nominal > 0))
-);
+""" + TABEL_PENGELUARAN.format(nama="pengeluaran") + """;
 CREATE UNIQUE INDEX IF NOT EXISTS pengeluaran_ongkir ON pengeluaran (nota_id)
     WHERE jenis = 'ongkir';
 CREATE INDEX IF NOT EXISTS pengeluaran_pembayaran ON pengeluaran (pembayaran_id);

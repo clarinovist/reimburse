@@ -29,6 +29,15 @@ def jalur_reimburse(nomor: int) -> str:
     return f"reimburse/{nomor:04d}/bukti.jpg"
 
 
+def jalur_ongkir(nomor: int) -> str:
+    """Ongkir tanpa nota; nomornya nomor pengeluaran."""
+    return f"ongkir/{nomor:04d}/bukti.jpg"
+
+
+def jalur_deposit(nomor: int) -> str:
+    return f"deposit/{nomor:04d}/bukti.jpg"
+
+
 def jalur_aman(folder: Path, relatif: str) -> Path | None:
     """Path mutlak hanya bila benar-benar berada di dalam `folder`."""
     try:

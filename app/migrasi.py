@@ -5,18 +5,24 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from app import db, pengeluaran, penyimpanan
+from app import cadangan, db, pengeluaran, penyimpanan
 from app.config import Pengaturan
 
 log = logging.getLogger("reimburse")
 
-VERSI = 1
+VERSI = 2
+# Database berisi disalin ke sini sebelum bentuknya diubah. Tidak pernah ditimpa.
+NAMA_SALINAN = "reimburse.sebelum-v2.sqlite3"
 _SEMUA_FOTO = (
     "SELECT foto FROM nota UNION ALL SELECT foto FROM pembayaran "
-    "UNION ALL SELECT foto FROM surat_jalan "
+    "UNION ALL SELECT foto FROM surat_jalan UNION ALL SELECT foto FROM uang_deposit "
     "UNION ALL SELECT foto FROM pengeluaran WHERE foto IS NOT NULL"
 )
 _KOLOM_NOTA = "id, toko, tanggal, total, foto, sha256, diperiksa, dibuat"
+_KOLOM_PENGELUARAN = (
+    "id, nota_id, jenis, urutan, cara, otomatis, nominal, tanggal, penerima, foto, "
+    "sha256, diperiksa, pembayaran_id, dibuat"
+)
 
 
 def _pindahkan_satu(kon: sqlite3.Connection, folder: Path, tabel: str,
@@ -30,32 +36,43 @@ def _pindahkan_satu(kon: sqlite3.Connection, folder: Path, tabel: str,
     kon.execute(f"UPDATE {tabel} SET foto = ? WHERE id = ?", (baru, nomor))
 
 
+def _kolom(kon: sqlite3.Connection, tabel: str) -> set[str]:
+    """Kosong bila tabelnya belum ada."""
+    return {r["name"] for r in kon.execute(f"PRAGMA table_info({tabel})")}
+
+
 def _nota_versi_lama(kon: sqlite3.Connection) -> bool:
     """Database versi pertama mencatat pasangan langsung di `nota`."""
-    return any(r["name"] == "pembayaran_id"
-               for r in kon.execute("PRAGMA table_info(nota)"))
+    return "pembayaran_id" in _kolom(kon, "nota")
+
+
+def _bangun_ulang(kon: sqlite3.Connection, tabel: str, templat: str,
+                  kolom: str) -> None:
+    """Ganti bentuk tabel tanpa mengubah isi dan nomornya.
+
+    Harus dipanggil dengan foreign key mati, supaya baris anak tidak ikut terhapus.
+    """
+    urutan = kon.execute(
+        "SELECT seq FROM sqlite_sequence WHERE name = ?", (tabel,)).fetchone()
+    kon.execute(templat.format(nama=f"{tabel}_baru"))
+    kon.execute(f"INSERT INTO {tabel}_baru ({kolom}) SELECT {kolom} FROM {tabel}")
+    kon.execute(f"DROP TABLE {tabel}")
+    kon.execute(f"ALTER TABLE {tabel}_baru RENAME TO {tabel}")
+    if urutan:
+        # Nomor yang pernah dipakai tidak boleh dipakai lagi (nama folder foto).
+        kon.execute("DELETE FROM sqlite_sequence WHERE name = ?", (tabel,))
+        kon.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)",
+                    (tabel, urutan["seq"]))
 
 
 def _bangun_ulang_nota(kon: sqlite3.Connection) -> list[tuple[int, int]]:
     """Buang kolom `pembayaran_id` (terikat CHECK, jadi tabel harus dibangun ulang).
 
-    Mengembalikan pasangan lama (pembayaran_id, nota_id). Harus dipanggil dengan
-    foreign key mati, supaya `barang` tidak ikut terhapus.
+    Mengembalikan pasangan lama (pembayaran_id, nota_id).
     """
     pasangan = [(r["pembayaran_id"], r["id"]) for r in kon.execute(
         "SELECT id, pembayaran_id FROM nota WHERE pembayaran_id IS NOT NULL")]
-    urutan = kon.execute(
-        "SELECT seq FROM sqlite_sequence WHERE name = 'nota'").fetchone()
-    kon.execute(db.TABEL_NOTA.format(nama="nota_baru"))
-    kon.execute(
-        f"INSERT INTO nota_baru ({_KOLOM_NOTA}) SELECT {_KOLOM_NOTA} FROM nota")
-    kon.execute("DROP TABLE nota")
-    kon.execute("ALTER TABLE nota_baru RENAME TO nota")
-    if urutan:
-        # Nomor yang pernah dipakai tidak boleh dipakai lagi (nama folder foto).
-        kon.execute("DELETE FROM sqlite_sequence WHERE name = 'nota'")
-        kon.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('nota', ?)",
-                    (urutan["seq"],))
+    _bangun_ulang(kon, "nota", db.TABEL_NOTA, _KOLOM_NOTA)
     return pasangan
 
 
@@ -77,6 +94,46 @@ def _ke_versi_1(kon: sqlite3.Connection, folder: Path | None) -> None:
                               ("pembayaran", penyimpanan.jalur_reimburse)):
         for r in kon.execute(f"SELECT id, foto FROM {tabel} ORDER BY id").fetchall():
             _pindahkan_satu(kon, folder, tabel, r["id"], r["foto"], jalur_baru(r["id"]))
+
+
+def _ke_versi_2(kon: sqlite3.Connection) -> None:
+    """Kolom deposit di `nota`, dan `pengeluaran` yang boleh tanpa nota.
+
+    Jalur dari versi 0 sudah membuat tabel berbentuk baru, jadi tiap langkah dicek.
+    """
+    ada = _kolom(kon, "nota")
+    for nama, definisi in db.KOLOM_DEPOSIT.items():
+        if nama not in ada:
+            kon.execute(f"ALTER TABLE nota ADD COLUMN {nama} {definisi}")
+    if "catatan" not in _kolom(kon, "pengeluaran"):
+        _bangun_ulang(kon, "pengeluaran", db.TABEL_PENGELUARAN, _KOLOM_PENGELUARAN)
+    db.buat_tabel(kon)
+
+
+def _salin_sebelum_migrasi(kon: sqlite3.Connection, pengaturan: Pengaturan) -> None:
+    """Salin database yang sudah berisi. Gagal menyalin berarti migrasi tidak jalan.
+
+    Dipanggil sebelum menulis apa pun, selagi kunci tulis dipegang `kon`.
+    """
+    tujuan = pengaturan.folder_data / NAMA_SALINAN
+    if tujuan.exists() or not _kolom(kon, "nota"):
+        return
+    sementara = tujuan.with_name(f"{tujuan.name}.sementara")
+    sementara.unlink(missing_ok=True)
+    try:
+        cadangan.salin(pengaturan.berkas_db, sementara)
+        sementara.replace(tujuan)
+    finally:
+        sementara.unlink(missing_ok=True)
+
+
+def _naikkan(kon: sqlite3.Connection, versi: int, folder: Path | None) -> None:
+    if versi < 1:
+        _ke_versi_1(kon, folder)
+    _ke_versi_2(kon)
+    if kon.execute("PRAGMA foreign_key_check").fetchone():
+        raise RuntimeError("Migrasi dibatalkan: hubungan antar data rusak.")
+    kon.execute(f"PRAGMA user_version = {VERSI:d}")
 
 
 def _sidik(berkas: Path) -> str:
@@ -104,11 +161,10 @@ def siapkan(pengaturan: Pengaturan) -> None:
     folder = None if pengaturan.server else pengaturan.folder_foto
     (folder or pengaturan.folder_data).mkdir(parents=True, exist_ok=True)
     with db.transaksi(pengaturan.berkas_db, kunci_asing=False) as kon:
-        if kon.execute("PRAGMA user_version").fetchone()[0] < VERSI:
-            _ke_versi_1(kon, folder)
-            if kon.execute("PRAGMA foreign_key_check").fetchone():
-                raise RuntimeError("Migrasi dibatalkan: hubungan antar data rusak.")
-            kon.execute(f"PRAGMA user_version = {VERSI:d}")
+        versi = kon.execute("PRAGMA user_version").fetchone()[0]
+        if versi < VERSI:
+            _salin_sebelum_migrasi(kon, pengaturan)
+            _naikkan(kon, versi, folder)
         else:
             db.buat_tabel(kon)
     if folder is not None:

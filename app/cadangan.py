@@ -28,13 +28,17 @@ _POLA = re.compile(r"cadangan/db/([0-9]{4}-[0-9]{2}-[0-9]{2})\.sqlite3\.gz")
 _GALAT = (*GALAT_R2, sqlite3.Error)
 
 
+def salin(berkas_db: Path, tujuan: Path) -> None:
+    """Salinan konsisten lewat API backup SQLite."""
+    with closing(sqlite3.connect(berkas_db)) as sumber, \
+            closing(sqlite3.connect(tujuan)) as hasil:
+        sumber.backup(hasil)
+
+
 def _salinan_gz(berkas_db: Path) -> bytes:
-    """Salinan konsisten lewat API backup SQLite, lalu digzip."""
     with tempfile.TemporaryDirectory(dir=berkas_db.parent) as sementara:
         tujuan = Path(sementara) / "salinan.sqlite3"
-        with closing(sqlite3.connect(berkas_db)) as sumber, \
-                closing(sqlite3.connect(tujuan)) as hasil:
-            sumber.backup(hasil)
+        salin(berkas_db, tujuan)
         return gzip.compress(tujuan.read_bytes())
 
 

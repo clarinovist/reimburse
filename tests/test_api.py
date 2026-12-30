@@ -152,12 +152,14 @@ def test_ringkasan(klien):
     pasang(klien, bayar_jadi(klien, 999), keluar(klien, lunas))
 
     assert klien.get("/api/ringkasan").json() == {
-        "total_belum": 350, "jumlah_belum": 2, "jumlah_perlu_dicek": 1}
+        "total_belum": 350, "jumlah_belum": 2, "jumlah_perlu_dicek": 1,
+        "talangan_deposit": 0, "pegang_deposit": 0}
 
 
 def test_ringkasan_kosong(klien):
     assert klien.get("/api/ringkasan").json() == {
-        "total_belum": 0, "jumlah_belum": 0, "jumlah_perlu_dicek": 0}
+        "total_belum": 0, "jumlah_belum": 0, "jumlah_perlu_dicek": 0,
+        "talangan_deposit": 0, "pegang_deposit": 0}
 
 
 def test_usulan_hanya_dari_nota_belum(klien):

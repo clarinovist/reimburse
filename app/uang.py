@@ -1,18 +1,22 @@
-"""Satu-satunya tempat uang dihitung, selalu dari jumlah `pengeluaran`.
+"""Satu-satunya tempat uang dihitung: dari `pengeluaran`, dan deposit dari `uang_deposit`.
 
-Keduanya dipakai sebagai pengganti tabel, mis. `FROM {NOTA_BERUANG} n`.
+Semuanya dipakai sebagai pengganti tabel, mis. `FROM {NOTA_BERUANG} n`.
 
 PENGELUARAN   : kolom pengeluaran + `tanggal_reimburse` + `layak` (boleh dipasang).
 NOTA_BERUANG  : kolom nota + `dibayar`, `sisa`, `lunas`, `belum_diganti`,
                 `sudah_diganti`, `tanggal_terakhir`, dan `status`.
+                `dibayar` hanya uang dari pengguna; potongan deposit terpisah.
+PEMASOK_BERUANG : kolom pemasok + `saldo` (titipan di supplier), `pegang` (uang kakak
+                  yang belum diteruskan), `talangan` (diteruskan lebih dulu), dan
+                  `belum_diperiksa`. Hanya uang yang sudah diperiksa yang dihitung.
 """
 
 PENGELUARAN = """(
     SELECT k.*, p.tanggal AS tanggal_reimburse,
-        (k.diperiksa = 1 AND n.diperiksa = 1 AND COALESCE(k.nominal, 0) > 0
-         AND k.pembayaran_id IS NULL) AS layak
+        (k.diperiksa = 1 AND (k.nota_id IS NULL OR n.diperiksa = 1)
+         AND COALESCE(k.nominal, 0) > 0 AND k.pembayaran_id IS NULL) AS layak
     FROM pengeluaran k
-    JOIN nota n ON n.id = k.nota_id
+    LEFT JOIN nota n ON n.id = k.nota_id
     LEFT JOIN pembayaran p ON p.id = k.pembayaran_id
 )"""
 
@@ -38,8 +42,9 @@ NOTA_BERUANG = f"""(
     FROM (
         SELECT n.*,
             COALESCE(u.dibayar, 0) AS dibayar,
-            n.total - COALESCE(u.dibayar, 0) AS sisa,
-            COALESCE(n.anggap_lunas = 1 OR n.total <= COALESCE(u.dibayar, 0), 0) AS lunas,
+            n.total - COALESCE(u.dibayar, 0) - n.potong_deposit AS sisa,
+            COALESCE(n.anggap_lunas = 1
+                OR n.total <= COALESCE(u.dibayar, 0) + n.potong_deposit, 0) AS lunas,
             COALESCE(u.belum_diganti, 0) AS belum_diganti,
             COALESCE(u.sudah_diganti, 0) AS sudah_diganti,
             COALESCE(u.belum_diperiksa, 0) AS belum_diperiksa,
@@ -48,4 +53,28 @@ NOTA_BERUANG = f"""(
         FROM nota n
         LEFT JOIN {_PER_NOTA} u ON u.nota_id = n.id
     ) d
+)"""
+
+# Tiap tabel anak dijumlahkan sendiri, supaya hasilnya tidak berlipat.
+PEMASOK_BERUANG = """(
+    SELECT s.*,
+        s.saldo_awal + COALESCE(u.keluar, 0) - COALESCE(t.dipotong, 0) AS saldo,
+        MAX(COALESCE(u.masuk, 0) - COALESCE(u.keluar, 0), 0) AS pegang,
+        MAX(COALESCE(u.keluar, 0) - COALESCE(u.masuk, 0), 0) AS talangan,
+        COALESCE(u.belum_diperiksa, 0) AS belum_diperiksa
+    FROM pemasok s
+    LEFT JOIN (
+        SELECT pemasok_id,
+            SUM(IIF(arah = 'masuk' AND diperiksa = 1, nominal, 0)) AS masuk,
+            SUM(IIF(arah = 'keluar' AND diperiksa = 1, nominal, 0)) AS keluar,
+            SUM(diperiksa = 0) AS belum_diperiksa
+        FROM uang_deposit
+        GROUP BY pemasok_id
+    ) u ON u.pemasok_id = s.id
+    LEFT JOIN (
+        SELECT pemasok_id, SUM(potong_deposit) AS dipotong
+        FROM nota
+        WHERE pemasok_id IS NOT NULL
+        GROUP BY pemasok_id
+    ) t ON t.pemasok_id = s.id
 )"""

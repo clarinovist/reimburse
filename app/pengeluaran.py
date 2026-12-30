@@ -1,4 +1,4 @@
-"""Data pengeluaran (bukti bayar dan ongkir) serta surat jalan per pembelian."""
+"""Data pengeluaran (bukti bayar dan ongkir, dengan atau tanpa nota) serta surat jalan."""
 
 import sqlite3
 from collections.abc import Sequence
@@ -31,6 +31,35 @@ def muat(kon: sqlite3.Connection, nota_ids: Sequence[int]) -> dict[int, list[dic
     return hasil
 
 
+def _status_lepas(r: sqlite3.Row) -> str:
+    if not r["diperiksa"]:
+        return "perlu_dicek"
+    return "belum" if r["pembayaran_id"] is None else "sudah"
+
+
+def _muat_lepas(kon: sqlite3.Connection, syarat: str, nilai: tuple = ()) -> list[dict]:
+    """Ongkir tanpa nota. `syarat` hanya potongan SQL tetap dari modul ini."""
+    return [{**_ke_dict(r), "catatan": r["catatan"], "status": _status_lepas(r)}
+            for r in kon.execute(
+                f"SELECT * FROM {PENGELUARAN} WHERE nota_id IS NULL AND {syarat} "
+                "ORDER BY tanggal IS NULL, tanggal, id", nilai)]
+
+
+def daftar_lepas(kon: sqlite3.Connection) -> list[dict]:
+    return _muat_lepas(kon, "1")
+
+
+def lepas_milik(kon: sqlite3.Connection, pembayaran_id: int) -> list[dict]:
+    return _muat_lepas(kon, "pembayaran_id = ?", (pembayaran_id,))
+
+
+def ambil_lepas(kon: sqlite3.Connection, nomor: int) -> dict:
+    hasil = _muat_lepas(kon, "id = ?", (nomor,))
+    if not hasil:
+        raise tidak_ditemukan("Ongkir")
+    return hasil[0]
+
+
 def muat_surat_jalan(kon: sqlite3.Connection,
                      nota_ids: Sequence[int]) -> dict[int, dict]:
     tanda = ",".join("?" * len(nota_ids))
@@ -61,14 +90,16 @@ def cari_terbuka(kon: sqlite3.Connection, nomor: int) -> sqlite3.Row:
 def selaraskan_otomatis(kon: sqlite3.Connection, nota_id: int) -> None:
     """Nota diperiksa tanpa bukti bayar dianggap dibayar penuh: satu pengeluaran.
 
+    Nota yang dipotong deposit diperlakukan seperti sudah berbukti.
     Yang sudah direimburse tidak pernah disentuh; pemanggil menolaknya lebih dulu.
     """
     nota = kon.execute(
-        "SELECT total, tanggal, diperiksa FROM nota WHERE id = ?", (nota_id,)).fetchone()
+        "SELECT total, tanggal, diperiksa, potong_deposit FROM nota WHERE id = ?",
+        (nota_id,)).fetchone()
     berbukti = kon.execute(
         "SELECT 1 FROM pengeluaran WHERE nota_id = ? AND jenis = 'bayar' "
         "AND otomatis = 0", (nota_id,)).fetchone()
-    if berbukti or not nota["diperiksa"]:
+    if berbukti or nota["potong_deposit"] or not nota["diperiksa"]:
         kon.execute(
             "DELETE FROM pengeluaran WHERE nota_id = ? AND otomatis = 1 "
             "AND pembayaran_id IS NULL", (nota_id,))

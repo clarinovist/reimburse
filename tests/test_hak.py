@@ -39,7 +39,7 @@ def test_setiap_rute_delete_dan_batal_menolak_bukan_admin(server, r2):
 
     assert {j for _, j in terlindungi} >= {
         "/api/nota/{nomor}", "/api/pembayaran/{nomor}", "/api/pengeluaran/{nomor}",
-        "/api/nota/{nomor}/surat-jalan", BATAL}
+        "/api/nota/{nomor}/surat-jalan", "/api/deposit/{nomor}", BATAL}
     assert BATAL in rute(server, "POST")
     for metode, jalur in terlindungi:
         jawab = budi.request(metode, isi_jalur(jalur))

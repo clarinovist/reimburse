@@ -30,22 +30,35 @@ PESAN_AI_GAGAL = "Foto tersimpan, tetapi belum bisa dibaca otomatis. Isi manual.
 
 # Surat jalan dikecualikan: satu surat jalan bisa untuk beberapa pembelian.
 _PEMAKAI = (
-    "SELECT 'nota' AS dipakai, id FROM nota WHERE sha256 = ?1 "
-    "UNION ALL SELECT jenis, nota_id FROM pengeluaran WHERE sha256 = ?1 "
-    "UNION ALL SELECT 'pembayaran', id FROM pembayaran WHERE sha256 = ?1"
+    "SELECT 'nota' AS dipakai, id, NULL AS nama FROM nota WHERE sha256 = ?1 "
+    "UNION ALL SELECT CASE WHEN nota_id IS NULL THEN 'ongkir_lepas' ELSE jenis END, "
+    "COALESCE(nota_id, id), NULL FROM pengeluaran WHERE sha256 = ?1 "
+    "UNION ALL SELECT 'pembayaran', id, NULL FROM pembayaran WHERE sha256 = ?1 "
+    "UNION ALL SELECT 'deposit', s.id, s.nama FROM uang_deposit u "
+    "JOIN pemasok s ON s.id = u.pemasok_id WHERE u.sha256 = ?1"
 )
 _SEBUTAN = {"nota": "nota", "bayar": "bukti bayar", "ongkir": "ongkir",
-            "pembayaran": "bukti reimburse"}
+            "pembayaran": "bukti reimburse", "ongkir_lepas": "ongkir",
+            "deposit": "bukti deposit"}
+
+
+def _tempat(ada: sqlite3.Row) -> str:
+    """Kelanjutan kalimat "Foto ini sudah dipakai sebagai ..."."""
+    if ada["dipakai"] == "ongkir_lepas":
+        return f"tanpa nota nomor {ada['id']}"
+    if ada["dipakai"] == "deposit":
+        return f"di supplier {ada['nama']}"
+    induk = "Reimburse" if ada["dipakai"] == "pembayaran" else "Pembelian"
+    return f"di {induk} {ada['id']}"
 
 
 def tolak_duplikat(kon: sqlite3.Connection, sidik: str) -> None:
     ada = kon.execute(_PEMAKAI, (sidik,)).fetchone()
     if ada is None:
         return
-    induk = "Reimburse" if ada["dipakai"] == "pembayaran" else "Pembelian"
     raise GalatAplikasi(
         409, f"Foto ini sudah dipakai sebagai {_SEBUTAN[ada['dipakai']]} "
-             f"di {induk} {ada['id']}.", id=ada["id"], dipakai=ada["dipakai"])
+             f"{_tempat(ada)}.", id=ada["id"], dipakai=ada["dipakai"])
 
 
 def sisipkan_induk(tabel: Tabel, jalur: Callable[[int], str],

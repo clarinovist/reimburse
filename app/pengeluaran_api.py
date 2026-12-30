@@ -10,7 +10,7 @@ from app import db, jejak, nota, pengeluaran, penyimpanan
 from app.akses import AKUN_LOKAL, pelaku
 from app.baca import MAKS_PENERIMA, DraftBayar, baca_bayar
 from app.galat import GalatAplikasi, tidak_ditemukan
-from app.nilai import MAKS_RUPIAH, tanggal_sah
+from app.nilai import MAKS_CATATAN, MAKS_RUPIAH, tanggal_sah
 from app.pengeluaran import Jenis
 from app.unggah import (NomorJalur, Sisipkan, baca_draf, kirim_foto, terima_foto,
                         tolak_duplikat)
@@ -20,13 +20,17 @@ router = APIRouter()
 
 
 class IsiPengeluaran(BaseModel):
-    """Menyimpan butuh nominal dan tanggal; penerima boleh kosong."""
+    """Menyimpan butuh nominal dan tanggal; penerima boleh kosong.
+
+    `catatan` yang tidak dikirim berarti catatan lama dipertahankan.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
     nominal: StrictInt = Field(gt=0, le=MAKS_RUPIAH)
     tanggal: str
     penerima: str = Field("", max_length=MAKS_PENERIMA)
+    catatan: str | None = Field(None, max_length=MAKS_CATATAN)
 
     @field_validator("tanggal")
     @classmethod
@@ -100,11 +104,19 @@ def tambah_tunai(berkas_db: Path, nota_id: int, isi: IsiPengeluaran,
         _tolak_ongkir_terisi(kon, nota_id)
         baru = kon.execute(
             "INSERT INTO pengeluaran (nota_id, jenis, urutan, cara, nominal, tanggal, "
-            "penerima, diperiksa, dibuat) "
-            "VALUES (?, 'ongkir', 1, 'tunai', ?, ?, ?, 1, ?)",
-            (nota_id, isi.nominal, isi.tanggal, isi.penerima, sekarang())).lastrowid
+            "penerima, catatan, diperiksa, dibuat) "
+            "VALUES (?, 'ongkir', 1, 'tunai', ?, ?, ?, ?, 1, ?)",
+            (nota_id, isi.nominal, isi.tanggal, isi.penerima, isi.catatan or "",
+             sekarang())).lastrowid
         jejak.catat(kon, akun, "tambah", "ongkir", baru, nota_id=nota_id)
         return {**nota.ambil(kon, nota_id), "pengeluaran_id": baru}
+
+
+def _induk(kon: sqlite3.Connection, nota_id: int | None, nomor: int) -> dict:
+    """Balasan sesudah mengubah: notanya, atau butir ongkir bila tanpa nota."""
+    if nota_id is None:
+        return pengeluaran.ambil_lepas(kon, nomor)
+    return nota.ambil(kon, nota_id)
 
 
 def simpan(berkas_db: Path, nomor: int, isi: IsiPengeluaran,
@@ -113,10 +125,10 @@ def simpan(berkas_db: Path, nomor: int, isi: IsiPengeluaran,
         ada = pengeluaran.cari_terbuka(kon, nomor)
         kon.execute(
             "UPDATE pengeluaran SET nominal = ?, tanggal = ?, penerima = ?, "
-            "diperiksa = 1 WHERE id = ?",
-            (isi.nominal, isi.tanggal, isi.penerima, nomor))
+            "catatan = COALESCE(?, catatan), diperiksa = 1 WHERE id = ?",
+            (isi.nominal, isi.tanggal, isi.penerima, isi.catatan, nomor))
         jejak.catat(kon, akun, "ubah", ada["jenis"], nomor, nota_id=ada["nota_id"])
-        return nota.ambil(kon, ada["nota_id"])
+        return _induk(kon, ada["nota_id"], nomor)
 
 
 @router.post("/api/nota/{nomor}/pengeluaran", status_code=201)
@@ -149,20 +161,27 @@ def simpan_pengeluaran(permintaan: Request, nomor: NomorJalur,
 
 @router.delete("/api/pengeluaran/{nomor}")
 def hapus_pengeluaran(permintaan: Request, nomor: NomorJalur) -> dict:
+    """Balasan: notanya, atau butir ongkir yang baru dihapus bila tanpa nota."""
     pengaturan, akun = permintaan.app.state.pengaturan, pelaku(permintaan)
-    induk = []
+    terhapus = []
 
     def buang(kon: sqlite3.Connection) -> list[str]:
         ada = pengeluaran.cari_terbuka(kon, nomor)
-        induk.append(ada["nota_id"])
+        nota_id = ada["nota_id"]
+        lepas = None if nota_id else pengeluaran.ambil_lepas(kon, nomor)
+        terhapus.append((nota_id, lepas))
         kon.execute("DELETE FROM pengeluaran WHERE id = ?", (nomor,))
-        pengeluaran.selaraskan_otomatis(kon, ada["nota_id"])
-        jejak.catat(kon, akun, "hapus", ada["jenis"], nomor, nota_id=ada["nota_id"])
+        if nota_id:
+            pengeluaran.selaraskan_otomatis(kon, nota_id)
+        jejak.catat(kon, akun, "hapus", ada["jenis"], nomor, nota_id=nota_id)
         return [ada["foto"]] if ada["foto"] else []
 
     penyimpanan.hapus_dengan_berkas(pengaturan, permintaan.app.state.simpanan, buang)
+    nota_id, lepas = terhapus[0]
+    if lepas:
+        return lepas
     with db.buka(pengaturan.berkas_db) as kon:
-        return nota.ambil(kon, induk[0])
+        return nota.ambil(kon, nota_id)
 
 
 @router.get("/api/foto/pengeluaran/{nomor}")

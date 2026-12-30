@@ -1,4 +1,4 @@
-"""Migrasi user_version 0 -> 1: foto datar pindah ke folder per pembelian."""
+"""Migrasi user_version 0 -> 2: foto datar pindah ke folder per pembelian."""
 
 import logging
 import sqlite3
@@ -80,7 +80,7 @@ def potret(pengaturan):
     """Isian tabel lama; foto dan cara mencatat pasangan memang berubah."""
     kon = sqlite3.connect(pengaturan.berkas_db)
     kon.row_factory = sqlite3.Row
-    beda = {"foto", "pembayaran_id", "anggap_lunas"}
+    beda = {"foto", "pembayaran_id", "anggap_lunas", "pemasok_id", "potong_deposit"}
     try:
         return {t: [{k: r[k] for k in r.keys() if k not in beda}
                     for r in kon.execute(f"SELECT * FROM {t} ORDER BY id")]
@@ -129,7 +129,7 @@ def lama(pengaturan):
 
 
 def periksa_hasil(pengaturan, byte, sebelum):
-    assert nilai(pengaturan, "PRAGMA user_version") == [1]
+    assert nilai(pengaturan, "PRAGMA user_version") == [2]
     assert potret(pengaturan) == sebelum
     assert pasangan(pengaturan) == {1: 1}
     assert jalur_foto(pengaturan) == list(BARU.values())
@@ -212,7 +212,7 @@ def test_terputus_setelah_commit_foto_lama_dibersihkan_berikutnya(
     monkeypatch.setattr(migrasi, "bersihkan_foto_datar", putus)
     with pytest.raises(KeyboardInterrupt):
         buat_app(pengaturan)
-    assert nilai(pengaturan, "PRAGMA user_version") == [1]
+    assert nilai(pengaturan, "PRAGMA user_version") == [2]
     monkeypatch.undo()
 
     buat_app(pengaturan)
@@ -228,7 +228,7 @@ def test_foto_hilang_dicatat_dan_aplikasi_tetap_jalan(pengaturan, lama, caplog):
         aplikasi = buat_app(pengaturan)
 
     assert DATAR["nota2"] in caplog.text
-    assert nilai(pengaturan, "PRAGMA user_version") == [1]
+    assert nilai(pengaturan, "PRAGMA user_version") == [2]
     assert potret(pengaturan) == sebelum
     assert jalur_foto(pengaturan)[:3] == [BARU["nota1"], DATAR["nota2"], BARU["nota3"]]
     klien = TestClient(aplikasi, base_url="http://127.0.0.1:8090")
@@ -266,7 +266,7 @@ def test_nomor_pembelian_yang_pernah_dihapus_tidak_dipakai_ulang(pengaturan, lam
     assert klien.post("/api/nota", files=foto).json()["id"] == 8
 
 
-def test_database_baru_langsung_versi_1(pengaturan):
+def test_database_baru_langsung_versi_2(pengaturan):
     buat_app(pengaturan)
 
-    assert nilai(pengaturan, "PRAGMA user_version") == [1]
+    assert nilai(pengaturan, "PRAGMA user_version") == [2]

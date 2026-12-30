@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request, UploadFile
 from pydantic import (BaseModel, ConfigDict, Field, StrictBool, StrictInt,
                       field_validator)
 
-from app import db, jejak, pengeluaran, penyimpanan, rincian
+from app import db, jejak, pemasok, pengeluaran, penyimpanan, rincian
 from app.akses import AKUN_LOKAL, pelaku
 from app.baca import MAKS_TOKO, DraftNota, baca_nota, potong_ke_kertas
 from app.galat import GalatAplikasi, tidak_ditemukan
@@ -22,7 +22,8 @@ from app.unggah import (NomorJalur, baca_draf, sisipkan_induk,
 router = APIRouter()
 
 Status = Literal["perlu_dicek", "belum", "sudah"]
-_PILIH = f"SELECT n.* FROM {NOTA_BERUANG} n"
+_PILIH = (f"SELECT n.*, s.nama AS nama_pemasok FROM {NOTA_BERUANG} n "
+          "LEFT JOIN pemasok s ON s.id = n.pemasok_id")
 _URUT = "ORDER BY n.tanggal IS NULL, n.tanggal, n.id"
 
 
@@ -86,12 +87,15 @@ def _peringatan(r: sqlite3.Row, baris: list[rincian.Baris]) -> list[dict]:
 def _ke_dict(r: sqlite3.Row, baris: list[rincian.Baris], keluar: list[dict],
              surat_jalan: dict | None, riwayat: dict) -> dict:
     kolom = ("id", "toko", "tanggal", "total", "status", "dibuat", "dibayar", "sisa",
-             "belum_diganti", "sudah_diganti")
+             "belum_diganti", "sudah_diganti", "potong_deposit")
+    supplier = None if r["pemasok_id"] is None else {
+        "id": r["pemasok_id"], "nama": r["nama_pemasok"]}
     return {
         **{k: r[k] for k in kolom},
         "diperiksa": bool(r["diperiksa"]),
         "anggap_lunas": bool(r["anggap_lunas"]),
         "lunas": bool(r["lunas"]),
+        "pemasok": supplier,
         "tanggal_reimburse": r["tanggal_terakhir"] if r["status"] == "sudah" else None,
         "pengeluaran": keluar,
         "surat_jalan": surat_jalan,
@@ -154,11 +158,15 @@ def simpan(berkas_db: Path, nomor: int, isi: IsiNota,
            akun: str = AKUN_LOKAL) -> dict:
     with db.transaksi(berkas_db) as kon:
         _tolak_bila_terkunci(kon, nomor)
+        total_lama = kon.execute(
+            "SELECT total FROM nota WHERE id = ?", (nomor,)).fetchone()["total"]
         kon.execute(
             "UPDATE nota SET toko = ?, tanggal = ?, total = ?, diperiksa = 1 "
             "WHERE id = ?",
             (isi.toko, isi.tanggal, isi.total, nomor),
         )
+        if isi.total != total_lama:
+            pemasok.kecilkan_potongan(kon, nomor)
         rincian.ganti(kon, nomor, [b.jadi_baris() for b in isi.rincian])
         pengeluaran.selaraskan_otomatis(kon, nomor)
         jejak.catat(kon, akun, "ubah", "nota", nomor, nota_id=nomor)
@@ -178,12 +186,15 @@ def atur_lunas(berkas_db: Path, nomor: int, anggap_lunas: bool,
 
 
 def ringkasan(kon: sqlite3.Connection) -> dict:
+    """Talangan deposit ikut ditagih; uang titipan yang masih dipegang tidak."""
     total = kon.execute(
         f"SELECT COALESCE(SUM(nominal), 0) FROM {PENGELUARAN} WHERE layak").fetchone()[0]
+    talangan, pegang = pemasok.jumlah_titipan(kon)
     jumlah = dict(kon.execute(
         f"SELECT status, COUNT(*) FROM {NOTA_BERUANG} GROUP BY status").fetchall())
-    return {"total_belum": total, "jumlah_belum": jumlah.get("belum", 0),
-            "jumlah_perlu_dicek": jumlah.get("perlu_dicek", 0)}
+    return {"total_belum": total + talangan, "jumlah_belum": jumlah.get("belum", 0),
+            "jumlah_perlu_dicek": jumlah.get("perlu_dicek", 0),
+            "talangan_deposit": talangan, "pegang_deposit": pegang}
 
 
 @router.get("/api/ringkasan")
